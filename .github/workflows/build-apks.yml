@@ -61,10 +61,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/hubArm64/release/app-hubArm64-release.apk dist/FreedomServer-Hub-arm64-v0.4.0.apk
-          cp app/build/outputs/apk/nodeArm64/release/app-nodeArm64-release.apk dist/FreedomServer-Node-arm64-v0.4.0.apk
-          cp app/build/outputs/apk/hubArmv7/release/app-hubArmv7-release.apk dist/FreedomServer-Hub-armv7-v0.4.0.apk
-          cp app/build/outputs/apk/nodeArmv7/release/app-nodeArmv7-release.apk dist/FreedomServer-Node-armv7-v0.4.0.apk
+          find app/build/outputs/apk -name '*.apk' -print
+          cp app/build/outputs/apk/hubArm64/release/*.apk dist/FreedomServer-Hub-arm64-v0.4.0.apk
+          cp app/build/outputs/apk/nodeArm64/release/*.apk dist/FreedomServer-Node-arm64-v0.4.0.apk
+          cp app/build/outputs/apk/hubArmv7/release/*.apk dist/FreedomServer-Hub-armv7-v0.4.0.apk
+          cp app/build/outputs/apk/nodeArmv7/release/*.apk dist/FreedomServer-Node-armv7-v0.4.0.apk
           ls -lh dist
 
       - name: Upload APKs
