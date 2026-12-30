@@ -879,7 +879,7 @@ class RemoteWebServer(
                     val hJson = JSONObject()
                         .put("ok", true)
                         .put("service", "pumpkinpocket-web")
-                        .put("version", "0.3.4")
+                        .put("version", org.pumpkinpocket.BuildConfig.VERSION_NAME)
                         .put("binary_source", st.binarySource)
                         .put("ui_source", st.uiSource)
                         .toString()
@@ -1108,7 +1108,7 @@ class RemoteWebServer(
                         } else st.runState.name
                         val json = JSONObject()
                             .put("ok", true)
-                            .put("version", "0.3.4")
+                            .put("version", org.pumpkinpocket.BuildConfig.VERSION_NAME)
                             .put("auth_role", authRole)
                             .put("app_role", if (isNodeRole) "node" else "hub")
                             .put("auth_name", authName)
@@ -3100,7 +3100,7 @@ poll(true);setInterval(function(){poll(false);},3000);
 
         internal val DASHBOARD_HTML = """
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Freedom Server v0.3.4 Live Panel</title>
+<title>Freedom Server v0.4.0 Live Panel</title>
 <style>
   :root{--bg:#0f1116;--card:#181b23;--line:#262b38;--acc:#ff7a22;--ok:#34d399;--warn:#f59e0b;--bad:#ef4444;--txt:#eef1f6;--mut:#95a0b3}
   *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,sans-serif;padding:18px}
@@ -3118,7 +3118,7 @@ poll(true);setInterval(function(){poll(false);},3000);
   .hide{display:none}
 </style></head><body><div class="wrap">
   <div class="card row" style="justify-content:space-between">
-    <div><h1>Freedom Server v0.3.4 • Live Hot-Swap Panel</h1><div id="hdr-sub" style="color:var(--mut);font-size:12px">Editable UI • LAN subnet restricted • PBKDF2-protected</div></div>
+    <div><h1>Freedom Server v0.4.0 • Live Hot-Swap Panel</h1><div id="hdr-sub" style="color:var(--mut);font-size:12px">Editable UI • LAN subnet restricted • PBKDF2-protected</div></div>
     <div class="row">
       <input id="pin" type="password" placeholder="PIN / Password" style="width:140px"/>
       <button onclick="refresh()">Unlock</button>

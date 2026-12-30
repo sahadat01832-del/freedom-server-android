@@ -24,7 +24,7 @@
              Node builds have no launcher icon; the app UI opens from the notification. -->
         <activity
             android:name=".MainActivity"
-            android:exported="false"
+            android:exported="true"
             android:windowSoftInputMode="adjustResize" />
 
         <service
