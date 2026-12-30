@@ -37,6 +37,17 @@ jobs:
           done
           ls -lh app/src/main/jniLibs/*/*
 
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.FREEDOM_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Missing FREEDOM_KEYSTORE_B64 secret"; exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/freedom-release.jks"
+          chmod 600 "$RUNNER_TEMP/freedom-release.jks"
+
       - name: Unit tests
         env:
           FREEDOM_MAIN_URL: ${{ secrets.FREEDOM_MAIN_URL }}
@@ -53,6 +64,10 @@ jobs:
           FREEDOM_GITHUB_CONFIG_URL: ${{ secrets.FREEDOM_GITHUB_CONFIG_URL }}
           FREEDOM_HANDSHAKE_SECRET: ${{ secrets.FREEDOM_HANDSHAKE_SECRET }}
           FREEDOM_LEGACY_HANDSHAKE_SECRET: ${{ secrets.FREEDOM_LEGACY_HANDSHAKE_SECRET }}
+          FREEDOM_KEYSTORE_PATH: ${{ runner.temp }}/freedom-release.jks
+          FREEDOM_KEYSTORE_PASSWORD: ${{ secrets.FREEDOM_KEYSTORE_PASSWORD }}
+          FREEDOM_KEY_ALIAS: ${{ secrets.FREEDOM_KEY_ALIAS }}
+          FREEDOM_KEY_PASSWORD: ${{ secrets.FREEDOM_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleHubArm64Release :app:assembleNodeArm64Release :app:assembleHubArmv7Release :app:assembleNodeArmv7Release --console=plain

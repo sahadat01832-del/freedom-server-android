@@ -8,3 +8,5 @@ freedom-build.properties
 .idea/
 app/src/main/jniLibs/
 .kotlin/
+freedom-release.jks
+keystore/

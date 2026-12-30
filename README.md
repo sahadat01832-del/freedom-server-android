@@ -7,7 +7,7 @@ Two APKs from one codebase:
 | Freedom Server — Main Hub (`hubArm64` / `hubArmv7`) | `org.pumpkinpocket.hub` | Minecraft hosting, launcher security API `:7777`, web panel `:8088`, node control center ("Nodes" tab) |
 | Freedom Server — Node (`nodeArm64` / `nodeArmv7`) | `org.pumpkinpocket.node` | Full hosting clone, no launcher icon/features, dials out to the hub automatically |
 
-Both keep the same app name "Freedom Server" and icon. Release builds are signed with the debug key.
+Both keep the same app name "Freedom Server" and icon. Release builds are signed with a stable release keystore (`FREEDOM_KEYSTORE_PATH` / `FREEDOM_KEYSTORE_PASSWORD` / `FREEDOM_KEY_ALIAS` / `FREEDOM_KEY_PASSWORD`; local builds without one fall back to the debug key).
 
 ## Build configuration (secrets)
 
@@ -36,7 +36,7 @@ APKs land in `app/build/outputs/apk/<flavor>/release/`.
 ## Build on GitHub Actions
 
 The workflow `.github/workflows/build-apks.yml` builds all four release APKs and uploads them as the `freedom-server-apks` artifact.
-Repository secrets required: `FREEDOM_MAIN_URL`, `FREEDOM_TUNNEL_SECRET`, `FREEDOM_GITHUB_CONFIG_URL`, `FREEDOM_HANDSHAKE_SECRET` (optional), `FREEDOM_LEGACY_HANDSHAKE_SECRET` (optional).
+Repository secrets required: `FREEDOM_MAIN_URL`, `FREEDOM_TUNNEL_SECRET`, `FREEDOM_GITHUB_CONFIG_URL`, `FREEDOM_HANDSHAKE_SECRET` (optional), `FREEDOM_LEGACY_HANDSHAKE_SECRET` (optional), plus signing: `FREEDOM_KEYSTORE_B64` (base64 of the JKS), `FREEDOM_KEYSTORE_PASSWORD`, `FREEDOM_KEY_ALIAS`, `FREEDOM_KEY_PASSWORD`.
 Native engines (`libpumpkin.so`, `libplayit.so`, `libpocket_core.so`) are downloaded from the `native-v0.4.0` release because `libpumpkin.so` is larger than GitHub's 100 MB file limit.
 
 ## Web panel login and sessions

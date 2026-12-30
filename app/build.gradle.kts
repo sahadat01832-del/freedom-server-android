@@ -56,6 +56,10 @@ if (buildingNode || buildingHub) {
     }
 }
 
+val keystoreFilePath = System.getenv("FREEDOM_KEYSTORE_PATH").orEmpty()
+val releaseKeystoreFile = File(keystoreFilePath)
+val hasReleaseKeystore = keystoreFilePath.isNotBlank() && releaseKeystoreFile.isFile
+
 android {
     namespace = "org.pumpkinpocket"
     compileSdk = 35
@@ -107,11 +111,24 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = System.getenv("FREEDOM_KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("FREEDOM_KEY_ALIAS").orEmpty().ifBlank { "freedom" }
+                keyPassword = System.getenv("FREEDOM_KEY_PASSWORD").orEmpty()
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            // Stable release key (from GitHub secrets via FREEDOM_KEYSTORE_PATH) so APKs update in place.
+            // Local builds without a keystore fall back to the debug key.
+            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
