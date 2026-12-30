@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -62,7 +63,8 @@ object NodeCredentialStore {
                 if (pin.isNotEmpty()) out[k] = Cred(pin, o.optLong("set_at_ms", 0L))
             }
             out
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("FreedomNodeCred", "load failed: ${e.javaClass.simpleName}: ${e.message}")
             emptyMap()
         }
     }
@@ -79,7 +81,8 @@ object NodeCredentialStore {
                 .putString(CIPHER_BLOB, encrypted)
                 .apply()
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("FreedomNodeCred", "save failed: ${e.javaClass.simpleName}: ${e.message}")
             false
         }
     }

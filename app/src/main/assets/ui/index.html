@@ -1021,6 +1021,7 @@ function tnFmtAge(sec){
   if(sec<86400) return Math.floor(sec/3600)+"h";
   return Math.floor(sec/86400)+"d";
 }
+//HUBONLY-START
 async function loadTunnelNodes(){
   const body=document.getElementById("tnBody");
   if(!body || !isAuthed()) return;
@@ -1184,6 +1185,7 @@ function hubGenPages(){
     cmd.textContent = "gh api -X PUT repos/sahadat01832-del/freedom-smp-config/contents/nodes.json -f message='Update hub address backup' -f content='"+b64+"'";
   }
 }
+//HUBONLY-END
 function cmd(c){ post("/api/command",c); }
 function sendCmd(){ const e=document.getElementById("cmdin"); if(e.value.trim()){ cmd(e.value.trim()); e.value=""; } }
 function broadcast(){ const e=document.getElementById("bc"); if(e.value.trim()){ cmd("say "+e.value.trim()); e.value=""; } }

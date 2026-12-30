@@ -634,7 +634,7 @@ object ServerController {
                         resp.put("ok", false).put("error", "Command could not be executed (server not reachable)")
                     }
                 }
-                "status" -> {
+                "status", "info" -> {
                     val st = _uiState.value
                     resp.put("ok", true)
                         .put("state", st.runState.name)
@@ -820,6 +820,11 @@ object ServerController {
                 out = out.substring(0, secStart) + out.substring(mainEnd)
             }
             out = Regex("<button class=\"navbtn\"[^>]*data-section=\"security\"[\\s\\S]*?</button>").replace(out, "")
+            val hubJsStart = out.indexOf("//HUBONLY-START")
+            val hubJsEnd = out.indexOf("//HUBONLY-END")
+            if (hubJsStart >= 0 && hubJsEnd > hubJsStart) {
+                out = out.substring(0, hubJsStart) + out.substring(hubJsEnd + "//HUBONLY-END".length)
+            }
         } catch (_: Exception) {
         }
         return out
