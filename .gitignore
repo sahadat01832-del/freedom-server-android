@@ -1,0 +1,10 @@
+app/build/
+build/
+.gradle/
+local.properties
+freedom-build.properties
+*.apk
+*.iml
+.idea/
+app/src/main/jniLibs/
+.kotlin/

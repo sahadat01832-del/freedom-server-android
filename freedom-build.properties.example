@@ -1,0 +1,22 @@
+# Copy to freedom-build.properties and fill in real values.
+# You can also pass these as Gradle -P properties or environment variables:
+#   freedom.mainUrl            -> FREEDOM_MAIN_URL
+#   freedom.tunnelSecret       -> FREEDOM_TUNNEL_SECRET
+#   freedom.githubConfigUrl    -> FREEDOM_GITHUB_CONFIG_URL
+#   freedom.handshakeSecret    -> FREEDOM_HANDSHAKE_SECRET
+#   freedom.legacyHandshakeSecret -> FREEDOM_LEGACY_HANDSHAKE_SECRET
+
+# Public base URL of the main hub's :7777 tunnel (serves /api/security/tunnel-sync and /tunnel/...).
+freedom.mainUrl=http://YOUR-HUB-TUNNEL.tun.ply.gg:PORT
+
+# 32+ random URL-safe characters. Generate: openssl rand -base64 36 | tr '+/' '-_' | tr -d '='
+freedom.tunnelSecret=REPLACE_WITH_STRONG_RANDOM_SECRET
+
+# Public GitHub Pages JSON that lists fallback hub URLs (no secrets).
+freedom.githubConfigUrl=https://sahadat01832-del.github.io/freedom-smp-config/nodes.json
+
+# Optional hub launcher handshake secret (blank = generated per install).
+freedom.handshakeSecret=
+
+# Old launcher handshake secret kept for verification compatibility (blank = no legacy support).
+freedom.legacyHandshakeSecret=fsmp-v1-handshake-key-2026-official

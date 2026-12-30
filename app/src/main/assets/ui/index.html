@@ -1,0 +1,2359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<title>Freedom SMP — Command Center</title>
+<style>
+:root{
+  --bg:#070b14; --card:rgba(15,23,42,.85); --line:rgba(148,163,184,.18); --line-gold:rgba(245,196,81,.22);
+  --gold:#f5c451; --cyan:#22d3ee; --green:#10b981; --emerald:#34d399;
+  --red:#ef4444; --amber:#f59e0b; --purple:#a78bfa; --blue:#22d3ee;
+  --txt:#e6edf7; --mut:#94a3b8; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:
+    radial-gradient(1100px 560px at 88% -12%, rgba(34,211,238,.09), transparent 62%),
+    radial-gradient(900px 600px at -12% 112%, rgba(245,196,81,.07), transparent 60%),
+    var(--bg);
+  color:var(--txt); display:flex; min-height:100vh; font-size:15px; line-height:1.45;
+  -webkit-font-smoothing:antialiased; overflow-x:hidden;
+}
+.h-gold{background:linear-gradient(92deg,#f5c451,#ffe9a8 55%,#f5c451);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rail{
+  width:210px; flex-shrink:0; position:sticky; top:0; height:100vh; z-index:70;
+  display:flex; flex-direction:column; gap:10px; padding:14px 10px;
+  background:rgba(8,13,25,.92); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  border-right:1px solid var(--line-gold);
+}
+.brand{padding:8px 10px 14px; border-bottom:1px solid var(--line); font-weight:800; font-size:1.15rem; letter-spacing:.2px}
+.brand small{display:block; font-weight:600; font-size:.66rem; color:var(--mut); margin-top:4px; letter-spacing:.8px; text-transform:uppercase}
+.railnav{display:flex; flex-direction:column; gap:4px; flex:1; overflow-y:auto; padding-top:4px}
+.navbtn{
+  display:flex; align-items:center; gap:10px; width:100%; min-height:46px; padding:10px 12px;
+  border-radius:12px; border:1px solid transparent; background:transparent; color:var(--mut);
+  font-weight:700; font-size:.88rem; font-family:inherit; cursor:pointer; text-align:left; transition:.15s;
+}
+.navbtn .ni{font-size:1.1rem; width:24px; text-align:center; flex-shrink:0}
+.navbtn:hover{background:rgba(148,163,184,.08); color:#fff}
+.navbtn.active{
+  background:linear-gradient(90deg,rgba(245,196,81,.18),rgba(34,211,238,.08));
+  border-color:var(--line-gold); color:#fff;
+  box-shadow:0 8px 22px -14px rgba(34,211,238,.7), inset 3px 0 0 var(--gold);
+}
+.side-foot{padding:10px 10px 2px; border-top:1px solid var(--line); font-size:.72rem; color:var(--mut); line-height:1.55; word-break:break-word}
+.shell{flex:1; min-width:0; display:flex; flex-direction:column}
+.topbar{
+  position:sticky; top:0; z-index:55; display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; gap:8px; padding:10px 22px;
+  background:rgba(7,11,20,.84); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line-gold);
+}
+.tb-left{display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0}
+.tb-brand{display:none; font-weight:800; font-size:1rem; white-space:nowrap}
+.top-pill{
+  display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px;
+  font-size:.7rem; font-weight:800; letter-spacing:.7px; text-transform:uppercase;
+  border:1px solid var(--line); background:rgba(148,163,184,.1); color:var(--mut);
+}
+.top-pill .dot{width:8px; height:8px; border-radius:50%; background:currentColor; box-shadow:0 0 10px currentColor}
+.top-pill.running{color:#5eead4; background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.42)}
+.top-pill.starting,.top-pill.stopping,.top-pill.sleeping{color:#fde68a; background:rgba(245,196,81,.12); border-color:rgba(245,196,81,.42)}
+.top-pill.stopped,.top-pill.crashed,.top-pill.locked{color:#fca5a5; background:rgba(239,68,68,.12); border-color:rgba(239,68,68,.42)}
+.tb-chip{
+  display:inline-flex; align-items:center; padding:6px 12px; border-radius:999px;
+  font-size:.72rem; font-weight:700; color:#cbd5e1; background:rgba(34,211,238,.1); border:1px solid rgba(34,211,238,.25);
+}
+.tb-right{display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0}
+.tb-auth{color:var(--mut); font-size:.76rem; max-width:330px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+#pin{width:150px}
+main{flex:1; width:100%; max-width:1400px; margin:0 auto; padding:18px 22px 46px; min-width:0}
+.tab{display:none}
+.tab.active{display:block}
+.section{display:none}
+.section.active{display:block; animation:fadeIn .16s ease}
+@keyframes fadeIn{from{opacity:0; transform:translateY(4px)}to{opacity:1; transform:none}}
+h1{font-size:1.34rem; font-weight:800; margin-bottom:12px; letter-spacing:.1px}
+h2{font-size:1rem; font-weight:800; margin-bottom:10px; color:#f1f5f9}
+.card{
+  background:var(--card); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px;
+  box-shadow:0 14px 34px -22px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.03);
+}
+.card.hero{border-color:var(--line-gold); background:linear-gradient(135deg,rgba(15,23,42,.9),rgba(12,20,38,.82))}
+.row{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.between{justify-content:space-between}
+.pill{
+  display:inline-flex; align-items:center; gap:8px; padding:7px 15px; border-radius:999px;
+  font-weight:800; font-size:.76rem; text-transform:uppercase; letter-spacing:.6px; border:1px solid var(--line);
+}
+.pill .dot{width:9px; height:9px; border-radius:50%; background:currentColor; box-shadow:0 0 12px currentColor}
+.pill-RUNNING{background:rgba(52,211,153,.14); color:#5eead4; border-color:rgba(52,211,153,.42)}
+.pill-STARTING,.pill-STOPPING,.pill-SLEEPING{background:rgba(245,196,81,.14); color:#fde68a; border-color:rgba(245,196,81,.42)}
+.pill-STOPPED,.pill-CRASHED{background:rgba(239,68,68,.14); color:#fca5a5; border-color:rgba(239,68,68,.42)}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px;
+  border:1px solid rgba(34,211,238,.35); border-radius:12px; padding:8px 16px;
+  font-weight:700; font-size:.86rem; font-family:inherit; cursor:pointer; color:#e6faff;
+  background:linear-gradient(180deg,rgba(34,211,238,.28),rgba(34,211,238,.13));
+  transition:.14s; text-align:center; text-decoration:none;
+}
+.btn:hover{filter:brightness(1.12)}
+.btn:active{transform:translateY(1px)}
+.btn-green{background:linear-gradient(180deg,rgba(52,211,153,.34),rgba(16,185,129,.2)); border-color:rgba(52,211,153,.48); color:#eafff7}
+.btn-red{background:linear-gradient(180deg,rgba(239,68,68,.34),rgba(220,38,38,.2)); border-color:rgba(239,68,68,.48); color:#fff1f1}
+.btn-amber{background:linear-gradient(180deg,rgba(245,196,81,.42),rgba(245,158,11,.24)); border-color:rgba(245,196,81,.55); color:#1a1204}
+.btn-purple{background:linear-gradient(180deg,rgba(167,139,250,.34),rgba(139,92,246,.2)); border-color:rgba(167,139,250,.48); color:#f5f1ff}
+.btn-ghost{background:rgba(148,163,184,.1); border-color:rgba(148,163,184,.22); color:var(--txt)}
+.btn-sm{min-height:32px; padding:5px 11px; font-size:.78rem; border-radius:10px}
+.hero-actions{flex:1 1 auto; justify-content:flex-end}
+.hero-actions .btn{min-height:48px; padding:10px 20px; font-size:.95rem; border-radius:14px; flex:1 1 auto; max-width:190px}
+.pills{display:flex; gap:8px; overflow-x:auto; padding:2px 2px 10px; margin-bottom:8px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.pills::-webkit-scrollbar{display:none}
+.pills button,.subtabs button{
+  flex:0 0 auto; min-height:40px; padding:8px 16px; border-radius:999px;
+  border:1px solid var(--line); background:rgba(15,23,42,.7); color:var(--mut);
+  font-weight:700; font-size:.83rem; font-family:inherit; cursor:pointer; white-space:nowrap; transition:.14s;
+}
+.pills button:hover,.subtabs button:hover{color:#fff; border-color:rgba(34,211,238,.42)}
+.pills button.active,.subtabs button.active{
+  background:linear-gradient(135deg,rgba(245,196,81,.24),rgba(34,211,238,.18));
+  border-color:rgba(245,196,81,.55); color:#fff;
+  box-shadow:0 8px 20px -12px rgba(245,196,81,.75);
+}
+.subtabs{display:flex; gap:8px; overflow-x:auto; padding-bottom:8px; margin-bottom:12px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.subtabs::-webkit-scrollbar{display:none}
+.grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(168px,1fr)); gap:12px}
+.stat{
+  position:relative; overflow:hidden; background:rgba(2,6,15,.5);
+  border:1px solid var(--line); border-radius:14px; padding:13px 14px;
+}
+.stat::before{content:""; position:absolute; left:0; top:0; width:100%; height:2px; background:linear-gradient(90deg,var(--gold),var(--cyan),transparent)}
+.lbl{font-size:.68rem; color:var(--mut); text-transform:uppercase; letter-spacing:.7px; font-weight:700}
+.val{font-size:1.16rem; font-weight:800; margin-top:5px; color:#f8fafc}
+input,select,textarea{
+  background:rgba(2,6,15,.6); border:1px solid rgba(148,163,184,.24); border-radius:11px;
+  color:var(--txt); padding:9px 12px; font-size:.9rem; font-family:inherit; min-height:38px;
+  max-width:100%; outline:none; transition:.14s;
+}
+input::placeholder,textarea::placeholder{color:#64748b}
+input:focus,select:focus,textarea:focus{border-color:var(--cyan); box-shadow:0 0 0 3px rgba(34,211,238,.14)}
+.term{
+  background:#04070f; border:1px solid rgba(34,211,238,.18); border-radius:14px; height:420px;
+  overflow:auto; padding:12px; font-family:var(--mono); font-size:.8rem; line-height:1.5;
+  white-space:pre-wrap; word-break:break-word; margin-top:10px; color:#cbd5e1;
+}
+.log-err{color:#fca5a5; background:rgba(239,68,68,.12); display:block; padding:1px 4px; border-radius:3px}
+.log-warn{color:#fde68a; display:block}
+.log-info{color:#cbd5e1; display:block}
+.tblwrap{width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; border-radius:12px}
+table{width:100%; border-collapse:collapse; font-size:.86rem}
+th,td{padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle}
+th{color:var(--mut); font-size:.69rem; text-transform:uppercase; letter-spacing:.5px; white-space:nowrap}
+tr:hover td{background:rgba(34,211,238,.04)}
+.flink{color:var(--txt); cursor:pointer; font-weight:600; text-decoration:none}
+.flink:hover{color:var(--cyan)}
+.opt-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(245px,1fr)); gap:12px}
+.opt-box{background:rgba(2,6,15,.45); border:1px solid var(--line); border-radius:12px; padding:12px}
+.opt-box label{display:block; font-size:.69rem; color:var(--mut); margin-bottom:6px; text-transform:uppercase; font-weight:700; letter-spacing:.4px}
+.opt-box input,.opt-box select{width:100%}
+.gr-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:10px}
+.gr-item{background:rgba(2,6,15,.45); border:1px solid var(--line); border-radius:12px; padding:11px 13px; display:flex; align-items:center; justify-content:space-between; gap:10px}
+.gr-key{font-family:var(--mono); font-size:.83rem; font-weight:600; word-break:break-word}
+.gr-meta{font-size:.68rem; color:var(--mut); margin-top:2px; text-transform:uppercase; letter-spacing:.4px}
+.switch{position:relative; display:inline-block; width:44px; height:24px; flex-shrink:0}
+.switch input{opacity:0; width:0; height:0; min-height:0; padding:0; border:0}
+.slider{position:absolute; cursor:pointer; inset:0; background:#334155; border-radius:24px; transition:.18s}
+.slider:before{position:absolute; content:""; height:18px; width:18px; left:3px; bottom:3px; background:#fff; border-radius:50%; transition:.18s}
+input:checked + .slider{background:var(--green)}
+input:checked + .slider:before{transform:translateX(20px)}
+.motd-preview{background:#04070f; border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-family:var(--mono); font-size:.95rem; min-height:46px; display:flex; align-items:center; gap:12px; overflow-x:auto}
+.motd-swatch{width:22px; height:22px; border-radius:5px; border:1px solid rgba(255,255,255,.25); cursor:pointer; padding:0; min-height:0; flex-shrink:0}
+.badge{display:inline-block; padding:2px 8px; border-radius:999px; font-size:.7rem; font-weight:700}
+.badge-ok{background:rgba(52,211,153,.16); color:#5eead4}
+.badge-warn{background:rgba(245,196,81,.16); color:#fde68a}
+.modal{display:none; position:fixed; inset:0; background:rgba(2,6,15,.78); backdrop-filter:blur(6px); z-index:100; align-items:center; justify-content:center; padding:14px}
+.modal.open{display:flex}
+.modal-card{
+  background:rgba(10,16,30,.96); border:1px solid var(--line-gold); border-radius:18px;
+  width:100%; max-width:1040px; max-height:92vh; display:flex; flex-direction:column; padding:16px; gap:10px;
+  box-shadow:0 24px 60px -20px rgba(0,0,0,.9);
+}
+#edArea{width:100%; height:66vh; font-family:var(--mono); font-size:.84rem; line-height:1.5; resize:vertical}
+.toast{
+  position:fixed; bottom:20px; right:18px; z-index:200; padding:11px 16px; border-radius:12px;
+  font-weight:700; font-size:.85rem; display:none; color:#fff; background:var(--blue);
+  box-shadow:0 14px 34px -10px rgba(0,0,0,.7); max-width:calc(100vw - 36px);
+}
+.hide{display:none}
+.bottomnav{display:none}
+
+@media(max-width:860px){
+  body{display:block; padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+  .rail{display:none}
+  main{padding:12px 12px 22px}
+  .topbar{padding:8px 12px; gap:6px}
+  .tb-brand{display:inline}
+  .tb-right{flex:1 1 100%; justify-content:flex-start}
+  .tb-auth{order:5; flex:1 1 100%; max-width:100%; font-size:.68rem}
+  #pin{flex:1 1 110px; width:auto; min-width:0}
+  .card{padding:13px; border-radius:15px; margin-bottom:12px}
+  h1{font-size:1.14rem}
+  .hero-actions{justify-content:stretch}
+  .hero-actions .btn{max-width:none; flex:1 1 40%}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px}
+  .opt-grid{grid-template-columns:1fr}
+  .gr-grid{grid-template-columns:1fr}
+  .btn{min-height:44px}
+  .btn-sm{min-height:38px; padding:6px 12px; font-size:.8rem}
+  .pills button,.subtabs button{min-height:44px}
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,textarea{min-height:44px; font-size:16px}
+  .switch input{min-height:0}
+  .term{height:56vh; min-height:280px; font-size:.76rem}
+  .tblwrap table{min-width:560px}
+  #fullLogBox{height:58vh !important}
+  #secFrame{min-height:480px !important}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom)); right:12px; left:12px}
+  .bottomnav{
+    display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:2px;
+    position:fixed; left:0; right:0; bottom:0; z-index:80;
+    background:rgba(7,11,20,.94); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border-top:1px solid var(--line-gold);
+    padding:4px 2px calc(4px + env(safe-area-inset-bottom));
+  }
+  .bottomnav .navbtn{
+    flex-direction:column; justify-content:center; gap:3px; min-height:56px; padding:5px 2px;
+    font-size:.64rem; text-align:center; border-radius:12px; min-width:0; letter-spacing:.1px;
+  }
+  .bottomnav .navbtn .ni{font-size:1.22rem; width:auto; line-height:1}
+  .bottomnav .navbtn.active{
+    background:linear-gradient(180deg,rgba(245,196,81,.2),rgba(34,211,238,.07));
+    border-color:transparent; box-shadow:none; color:#fff;
+  }
+}
+@media(min-width:861px){
+  .tblwrap table{min-width:0}
+}
+</style>
+</head>
+<body>
+<aside class="rail">
+  <div class="brand">Freedom <span class="h-gold">SMP</span>
+    <small id="sideVer">Freedom Command Center</small>
+  </div>
+  <nav class="railnav">
+    <button class="navbtn active" data-section="home" onclick="openSection('home',this)"><span class="ni">⚡</span><span class="nav-lbl">Home</span></button>
+    <button class="navbtn" data-section="players" onclick="openSection('players',this)"><span class="ni">👥</span><span class="nav-lbl">Players &amp; World</span></button>
+    <button class="navbtn" data-section="controls" onclick="openSection('controls',this)"><span class="ni">🎛️</span><span class="nav-lbl">Controls &amp; Shop</span></button>
+    <button class="navbtn" data-section="ai" onclick="openSection('ai',this)"><span class="ni">🤖</span><span class="nav-lbl">AI Agents</span></button>
+    <button class="navbtn" data-section="console" onclick="openSection('console',this)"><span class="ni">💻</span><span class="nav-lbl">Console &amp; Files</span></button>
+    <button class="navbtn" data-section="security" onclick="openSection('security',this)"><span class="ni">🛡️</span><span class="nav-lbl">Security &amp; Staff</span></button>
+  </nav>
+  <div class="side-foot">
+    <div id="sideMeta">Locked — enter PIN</div>
+  </div>
+</aside>
+
+<div class="shell">
+<header class="topbar">
+  <div class="tb-left">
+    <span class="tb-brand">Freedom <span class="h-gold">SMP</span></span>
+    <span id="topPill" class="top-pill locked"><span class="dot"></span><span id="topState">LOCKED</span></span>
+    <span id="topPlayers" class="tb-chip">0 players</span>
+  </div>
+  <div class="tb-right">
+    <div id="authState" class="tb-auth">Enter your PumpkinPocket PIN or Agent Token to unlock full control</div>
+    <input id="pin" type="password" placeholder="PIN / Token" autocomplete="current-password" onkeydown="if(event.key==='Enter')unlock()">
+    <button class="btn btn-sm" onclick="unlock()">🔓 Unlock</button>
+    <button class="btn btn-ghost btn-sm" onclick="logoutPanel()">⏻ Logout</button>
+    <button class="btn btn-ghost btn-sm" onclick="refresh()">↻ Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div id="owners" class="card hide" style="border-color:var(--gold)"></div>
+  <section id="sec-home" class="section active">
+<section id="tab-server" class="tab active">
+    <h1>Freedom SMP <span class="h-gold">Server Overview</span></h1>
+    <div class="card hero row between">
+      <div>
+        <span id="statusPill" class="pill pill-STOPPED"><span class="dot"></span><span id="statusTxt">LOCKED</span></span>
+        <div id="addrBox" style="margin-top:10px;font-size:.88rem;line-height:1.7;color:var(--mut)">Unlock with PIN to load live addresses.</div>
+      </div>
+      <div class="row hero-actions">
+        <button class="btn btn-green" onclick="post('/api/start')">▶ Start</button>
+        <button class="btn btn-amber" onclick="post('/api/restart')">↻ Restart</button>
+        <button class="btn btn-ghost" onclick="post('/api/save')">💾 Save</button>
+        <button class="btn btn-red" onclick="post('/api/stop')">■ Stop</button>
+      </div>
+    </div>
+    <div class="grid" style="margin-bottom:16px">
+      <div class="stat"><div class="lbl">Players</div><div class="val" id="m-players">—</div></div>
+      <div class="stat"><div class="lbl">TPS / MSPT</div><div class="val" id="m-tps">—</div></div>
+      <div class="stat"><div class="lbl">RAM (RSS / Free)</div><div class="val" id="m-ram">—</div></div>
+      <div class="stat"><div class="lbl">Temp / CPU</div><div class="val" id="m-temp">—</div></div>
+      <div class="stat"><div class="lbl">View / Sim Dist</div><div class="val" id="m-dist">—</div></div>
+      <div class="stat"><div class="lbl">Pre-gen</div><div class="val" id="m-pre">—</div></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn btn-ghost btn-sm" onclick="cmd('time set day')">☀ Day</button>
+        <button class="btn btn-ghost btn-sm" onclick="cmd('time set night')">🌙 Night</button>
+        <button class="btn btn-ghost btn-sm" onclick="cmd('weather clear')">🌤 Clear Weather</button>
+        <button class="btn btn-ghost btn-sm" onclick="cmd('reload')">♻ Reload Datapacks</button>
+        <button class="btn btn-ghost btn-sm" onclick="postJson('/api/pregen',{action:'start',radius:1000})">🗺 Pre-gen ±1000</button>
+      </div>
+      <div class="row">
+        <input id="bc" placeholder="Broadcast message to all players..." style="flex:1" onkeydown="if(event.key==='Enter')broadcast()">
+        <button class="btn" onclick="broadcast()">Broadcast</button>
+      </div>
+    </div>
+  </section>
+  </section>
+  <section id="sec-players" class="section">
+    <div class="pills">
+      <button class="pill-tab" data-tab="players" onclick="openTab('players',this)">👥 Players</button>
+      <button class="pill-tab" data-tab="worlds" onclick="openTab('worlds',this)">🌍 Worlds</button>
+      <button class="pill-tab" data-tab="backups" onclick="openTab('backups',this)">💾 Backups</button>
+    </div>
+<section id="tab-players" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Players, Whitelist, OPs &amp; Bans</h1>
+      <button class="btn btn-ghost btn-sm" onclick="loadLists()">↻ Refresh Lists</button>
+    </div>
+    <div class="subtabs">
+      <button class="active" onclick="openPlayerSub('online',this)">Online Players</button>
+      <button onclick="openPlayerSub('whitelist',this)">Whitelist (<span id="cnt-wl">0</span>)</button>
+      <button onclick="openPlayerSub('ops',this)">Operators (<span id="cnt-ops">0</span>)</button>
+      <button onclick="openPlayerSub('bans',this)">Banned Players (<span id="cnt-bans">0</span>)</button>
+      <button onclick="openPlayerSub('ip_bans',this)">Banned IPs (<span id="cnt-ipbans">0</span>)</button>
+    </div>
+
+    <div id="psub-online">
+      <div class="card row">
+        <input id="ptgt" placeholder="Player username or IP" style="width:200px">
+        <input id="preason" placeholder="Reason or gamemode (survival/creative/spectator)" style="flex:1">
+        <button class="btn btn-green btn-sm" onclick="pmod('op')">OP</button>
+        <button class="btn btn-purple btn-sm" onclick="pmod('heal')">❤ Heal</button>
+        <button class="btn btn-purple btn-sm" onclick="pmod('feed')">🍗 Feed</button>
+        <button class="btn btn-sm" onclick="pmod('gamemode')">Gamemode</button>
+        <button class="btn btn-amber btn-sm" onclick="pmod('kick')">Kick</button>
+        <button class="btn btn-red btn-sm" onclick="pmod('ban')">Ban</button>
+        <button class="btn btn-red btn-sm" onclick="pmod('ban_ip')">IP Ban</button>
+        <button class="btn btn-ghost btn-sm" onclick="pmod('mute')">Mute</button>
+        <button class="btn btn-ghost btn-sm" onclick="pmod('pin_reset')">Reset PIN</button>
+      </div>
+      <div class="card">
+        <table><thead><tr><th>Player</th><th>Edition</th><th>IP</th><th>PIN</th><th>Quick Actions</th></tr></thead><tbody id="ptbody"></tbody></table>
+      </div>
+    </div>
+
+    <div id="psub-whitelist" class="hide card">
+      <div class="row" style="margin-bottom:12px">
+        <input id="add-wl" placeholder="Player username to whitelist..." style="flex:1" onkeydown="if(event.key==='Enter')listAction('whitelist','add',this.value)">
+        <button class="btn btn-green btn-sm" onclick="listAction('whitelist','add',document.getElementById('add-wl').value)">+ Add to Whitelist</button>
+      </div>
+      <table><thead><tr><th>Player</th><th>UUID</th><th>Action</th></tr></thead><tbody id="tb-wl"></tbody></table>
+    </div>
+
+    <div id="psub-ops" class="hide card">
+      <div class="row" style="margin-bottom:12px">
+        <input id="add-ops" placeholder="Player username to OP..." style="flex:1" onkeydown="if(event.key==='Enter')listAction('ops','add',this.value)">
+        <button class="btn btn-green btn-sm" onclick="listAction('ops','add',document.getElementById('add-ops').value)">+ Add OP</button>
+      </div>
+      <table><thead><tr><th>Player</th><th>Level</th><th>UUID</th><th>Action</th></tr></thead><tbody id="tb-ops"></tbody></table>
+    </div>
+
+    <div id="psub-bans" class="hide card">
+      <div class="row" style="margin-bottom:12px">
+        <input id="add-ban-name" placeholder="Player username..." style="width:200px">
+        <input id="add-ban-reason" placeholder="Reason (optional)" style="flex:1">
+        <button class="btn btn-red btn-sm" onclick="listAction('bans','add',document.getElementById('add-ban-name').value,document.getElementById('add-ban-reason').value)">+ Ban Player</button>
+      </div>
+      <table><thead><tr><th>Player</th><th>Reason</th><th>Source</th><th>Action</th></tr></thead><tbody id="tb-bans"></tbody></table>
+    </div>
+
+    <div id="psub-ip_bans" class="hide card">
+      <div class="row" style="margin-bottom:12px">
+        <input id="add-ipban-ip" placeholder="IP address or online player name..." style="width:240px">
+        <input id="add-ipban-reason" placeholder="Reason (optional)" style="flex:1">
+        <button class="btn btn-red btn-sm" onclick="listAction('ip_bans','add',document.getElementById('add-ipban-ip').value,document.getElementById('add-ipban-reason').value)">+ Ban IP</button>
+      </div>
+      <table><thead><tr><th>IP Address</th><th>Reason</th><th>Source</th><th>Action</th></tr></thead><tbody id="tb-ipbans"></tbody></table>
+    </div>
+  </section>
+<section id="tab-worlds" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Worlds</h1>
+      <button class="btn btn-ghost btn-sm" onclick="loadWorlds()">↻ Refresh</button>
+    </div>
+    <div class="card" id="worldsBox">Loading worlds...</div>
+    <div class="grid">
+      <div class="card">
+        <h2>⬆ Upload World (.zip)</h2>
+        <p style="font-size:.82rem;color:var(--mut);margin-bottom:10px">Stop the server first. Upload a standard Minecraft world ZIP (max 32 MB).</p>
+        <div class="row">
+          <input id="upWorldName" value="world" placeholder="World folder name" style="width:160px">
+          <label class="btn btn-sm" style="display:inline-block">Choose World ZIP<input type="file" accept=".zip" style="display:none" onchange="uploadWorldZip(this)"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>✨ Generate New World</h2>
+        <p style="font-size:.82rem;color:var(--mut);margin-bottom:10px">Stop the server first. Replaces the selected world folder and writes the new seed/rules.</p>
+        <div class="opt-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+          <input id="genName" value="world" placeholder="World name">
+          <input id="genSeed" placeholder="Seed (blank = random)">
+          <select id="genDiff"><option>Normal</option><option>Easy</option><option>Hard</option><option>Peaceful</option></select>
+          <select id="genMode"><option>Survival</option><option>Creative</option><option>Adventure</option></select>
+        </div>
+        <div class="row between">
+          <label style="font-size:.83rem;display:flex;align-items:center;gap:6px"><input type="checkbox" id="genHardcore"> Hardcore Mode</label>
+          <button class="btn btn-amber btn-sm" onclick="generateWorld()">Generate World</button>
+        </div>
+      </div>
+    </div>
+  </section>
+<section id="tab-backups" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Backups &amp; Watchdog Schedule</h1>
+      <button class="btn btn-green" onclick="postJson('/api/backup',{action:'create',name:''})">+ Create Snapshot</button>
+    </div>
+    <div class="card">
+      <h2>🕒 Auto-Backup &amp; Auto-Restart Watchdog</h2>
+      <div class="opt-grid" style="margin-bottom:12px">
+        <div class="opt-box"><label>Auto-Backup</label><select id="bkAutoEn"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
+        <div class="opt-box"><label>Backup Interval (Hours)</label><input id="bkAutoHrs" type="number" min="1" max="168" value="6"></div>
+        <div class="opt-box"><label>Crash Auto-Restart Watchdog</label><select id="wdCrashEn"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
+        <div class="opt-box"><label>Scheduled Restart (Hours, 0=OFF)</label><input id="wdSchedHrs" type="number" min="0" max="168" value="0"></div>
+      </div>
+      <div class="row between">
+        <span id="wdStatusTxt" style="font-size:.82rem;color:var(--mut)">Uptime: —</span>
+        <button class="btn btn-sm" onclick="saveBackupWatchdog()">💾 Save Schedule</button>
+      </div>
+    </div>
+    <div class="card">
+      <table><thead><tr><th>Backup Archive</th><th>Size</th><th>Actions</th></tr></thead><tbody id="bkbody"></tbody></table>
+    </div>
+  </section>
+  </section>
+  <section id="sec-controls" class="section">
+    <div class="pills">
+      <button class="pill-tab" data-tab="shop" onclick="openTab('shop',this)">🛒 Shop &amp; Economy</button>
+      <button class="pill-tab" data-tab="options" onclick="openTab('options',this)">⚙️ Options</button>
+      <button class="pill-tab" data-tab="gamerules" onclick="openTab('gamerules',this)">🎮 Gamerules</button>
+      <button class="pill-tab" data-tab="events" onclick="openTab('events',this)">🔥 Events</button>
+      <button class="pill-tab" data-tab="features" onclick="openTab('features',this)">🧩 Features (Rhai)</button>
+      <button class="pill-tab" data-tab="packs" onclick="openTab('packs',this)">📦 Datapacks &amp; Plugins</button>
+    </div>
+<section id="tab-shop" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">🛒 Shop &amp; Economy</h1>
+      <button class="btn btn-ghost btn-sm" onclick="loadShop()">↻ Refresh</button>
+    </div>
+
+    <div class="card">
+      <div class="row between" style="margin-bottom:12px">
+        <h2 style="margin:0">💰 Player Balances</h2>
+        <input id="shopBalSearch" placeholder="Search player..." style="width:200px" oninput="renderShopBalances()">
+      </div>
+      <table><thead><tr><th>Player</th><th>Balance</th><th>Actions</th></tr></thead><tbody id="shopBalBody"></tbody></table>
+      <div class="row" style="margin-top:12px">
+        <input id="shopGrantPlayer" placeholder="Player name (exact Minecraft name)" list="shopPlayerList" autocomplete="off" style="width:230px">
+        <input id="shopGrantAmount" type="number" min="0" value="100" style="width:110px">
+        <button class="btn btn-green btn-sm" onclick="shopBalanceManual('add')">+ Add</button>
+        <button class="btn btn-sm" onclick="shopBalanceManual('set')">Set</button>
+        <button class="btn btn-red btn-sm" onclick="shopBalanceManual('take')">Deduct</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label style="font-size:.82rem;color:var(--mut)">Online players:</label>
+        <select id="shopPlayerPick" onchange="shopPickPlayer(this.value)" style="width:220px"><option value="">— none online —</option></select>
+        <span style="font-size:.78rem;color:var(--mut)">pick fills the name above; typing also suggests online + known names</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <input id="shopPayFrom" placeholder="Pay from player" list="shopPlayerList" autocomplete="off" style="width:190px">
+        <span style="font-size:1rem">→</span>
+        <input id="shopPayTo" placeholder="Pay to player" list="shopPlayerList" autocomplete="off" style="width:190px">
+        <input id="shopPayAmount" type="number" min="1" value="100" style="width:100px">
+        <button class="btn btn-green btn-sm" onclick="shopPay()">💸 Pay / Transfer</button>
+      </div>
+      <div class="row" id="shopGiftRow" style="margin-top:10px">
+        <input id="shopGiftPlayer" placeholder="Gift to player (must be online)" list="shopPlayerList" autocomplete="off" style="width:210px">
+        <select id="shopGiftItem" style="width:230px"><option value="">No catalog items</option></select>
+        <input id="shopGiftQty" type="number" min="1" max="64" value="1" style="width:80px">
+        <button class="btn btn-sm" onclick="shopGift()">🎁 Gift Item</button>
+      </div>
+      <datalist id="shopPlayerList"></datalist>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:10px">🛍️ Shop Catalog (server-authoritative)</h2>
+      <table><thead><tr><th>Item</th><th>Category</th><th>Qty</th><th>Buy Price</th><th>Sell Price</th><th>Status</th><th>Actions</th></tr></thead><tbody id="shopCatBody"></tbody></table>
+    </div>
+
+    <div class="card" id="shopFormCard">
+      <h2 id="shopFormTitle" style="margin-bottom:10px">➕ Add Item</h2>
+      <p style="font-size:.82rem;color:var(--mut);margin-bottom:10px">Search any survival Minecraft item, pick it, set Qty &amp; Prices, then publish — it appears in the in-game Shop within ~1 second. <b>Sell Price 0 = Not Sellable</b>; <b>Buy Price 0 = Sell-Only</b> item.</p>
+      <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px">
+        <div>
+          <input id="shopPickSearch" placeholder="🔍 Search Minecraft items (e.g. diamond, apple...)" style="width:100%;margin-bottom:8px" oninput="filterShopPicker()">
+          <select id="shopPick" size="6" style="width:100%;font-family:var(--mono)" onchange="pickShopItem()"></select>
+        </div>
+        <div class="opt-grid">
+          <div class="opt-box"><label>Item ID (minecraft:)</label><input id="shopItemKey" placeholder="golden_apple" style="font-family:var(--mono)"></div>
+          <div class="opt-box"><label>Display Name</label><input id="shopItemName" placeholder="Golden Apple"></div>
+          <div class="opt-box"><label>Category</label><input id="shopItemCat" placeholder="Food" value="Misc"></div>
+          <div class="opt-box"><label>Quantity (1–64)</label><input id="shopItemQty" type="number" min="1" max="64" value="1"></div>
+          <div class="opt-box"><label>Buy Price (coins, ≥ 0 · 0 = Sell-Only)</label><input id="shopItemPrice" type="number" min="0" value="50"></div>
+          <div class="opt-box"><label>Sell Price (coins, ≥ 0 · 0 = Not Sellable)</label><input id="shopItemSellPrice" type="number" min="0" value="0"></div>
+          <div class="opt-box"><label>Enabled</label><select id="shopItemEnabled"><option value="true">Yes — visible in shop</option><option value="false">No — disabled</option></select></div>
+        </div>
+      </div>
+      <input type="hidden" id="shopItemId" value="0">
+      <div class="row">
+        <button class="btn btn-green btn-sm" id="shopSaveBtn" onclick="saveShopItem()">Publish Item</button>
+        <button class="btn btn-ghost btn-sm" onclick="resetShopForm()">Clear Form</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:10px">📜 Audit Log (purchases &amp; balance changes)</h2>
+      <table><thead><tr><th>Time</th><th>Player</th><th>Detail</th><th>Balance After</th></tr></thead><tbody id="shopLogBody"></tbody></table>
+    </div>
+  </section>
+<section id="tab-options" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Server Options</h1>
+      <div class="row">
+        <button class="btn btn-ghost btn-sm" onclick="loadOptions()">↻ Reload</button>
+        <button class="btn btn-green" onclick="saveOptions(false)">💾 Save Options</button>
+        <button class="btn btn-amber" onclick="saveOptions(true)">💾 Save &amp; Restart</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>MOTD &amp; Server Icon</h2>
+      <div class="row" style="margin-bottom:10px;align-items:flex-start">
+        <div style="text-align:center">
+          <img id="iconPrev" src="" alt="icon" style="width:64px;height:64px;border-radius:8px;background:rgba(2,6,15,.55);border:1px solid var(--line);object-fit:cover;display:block;margin-bottom:6px" onerror="this.style.opacity='.25'">
+          <label class="btn btn-ghost btn-sm" style="display:inline-block">🖼 Upload PNG<input type="file" accept="image/png" style="display:none" onchange="uploadIcon(this)"></label>
+        </div>
+        <div style="flex:1;min-width:260px">
+          <div class="row" style="gap:5px;margin-bottom:8px" id="motdColors"></div>
+          <input id="motdEditor" placeholder="Server MOTD (supports § color codes)" style="width:100%;margin-bottom:8px" oninput="syncMotdFromEditor()">
+          <div class="motd-preview" id="motdPreview">Freedom SMP</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Configuration (pumpkin.toml &amp; pumpkinpocket.json)</h2>
+      <div class="opt-grid" id="optGrid">Unlock with PIN to load options...</div>
+    </div>
+  </section>
+<section id="tab-gamerules" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Live Gamerules (No Restart Required)</h1>
+      <div class="row">
+        <input id="grSearch" placeholder="Search gamerule (e.g. keep_inventory, mob_griefing)..." oninput="renderGamerules()" style="width:280px">
+        <button class="btn btn-ghost btn-sm" onclick="loadGamerules()">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="grNotice" class="card hide" style="border-color:var(--amber);color:#ffc14d"></div>
+    <div class="gr-grid" id="grGrid"></div>
+  </section>
+<section id="tab-events" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Custom Events</h1>
+      <div class="row">
+        <button class="btn btn-green btn-sm" onclick="postJson('/api/event',{action:'enable',id:'',payload:''})">Master ON</button>
+        <button class="btn btn-red btn-sm" onclick="postJson('/api/event',{action:'disable',id:'',payload:''})">Master OFF</button>
+        <button class="btn btn-sm" onclick="pushEv()">Push JSON</button>
+      </div>
+    </div>
+    <div class="card">
+      <div id="evHdr" style="margin-bottom:10px;color:var(--mut)"></div>
+      <textarea id="evjson" style="width:100%;height:120px;font-family:var(--mono);font-size:12px">{"id":"zombie_horde","name":"Zombie Horde Night","trigger":"manual","auto_start":false,"duration_secs":180,"announcement":"Zombie Horde Night started!","waves":[{"entity":"zombie","count":6,"custom_name":"Horde Walker","spawn_radius":12.0}]}</textarea>
+      <table style="margin-top:12px"><thead><tr><th>Event</th><th>Trigger</th><th>Status</th><th>Controls</th></tr></thead><tbody id="evbody"></tbody></table>
+    </div>
+  </section>
+<section id="tab-features" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Agent Studio (Rhai Features)</h1>
+      <button class="btn btn-ghost btn-sm" onclick="postJson('/api/feature',{action:'reload',id:'',payload:''})">↻ Reload All</button>
+    </div>
+    <div class="card">
+      <table><thead><tr><th>Feature</th><th>Commands</th><th>Status</th><th>Controls</th></tr></thead><tbody id="ftbody"></tbody></table>
+    </div>
+  </section>
+<section id="tab-packs" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Datapacks &amp; Plugins</h1>
+      <div class="row">
+        <button class="btn btn-green btn-sm" onclick="reloadDatapacks()">♻ Reload Datapacks (/reload)</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadPacks()">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row between" style="margin-bottom:12px">
+        <div>
+          <h2 style="margin:0">📦 Vanilla Java Datapacks (<span id="dpWorld">world</span>/datapacks)</h2>
+          <p style="font-size:.8rem;color:var(--mut);margin-top:3px">Upload any standard Minecraft Java datapack ZIP — auto-extracts and runs <code>/reload</code> live.</p>
+        </div>
+        <label class="btn btn-sm" style="display:inline-block">⬆ Upload Datapack ZIP<input type="file" accept=".zip" style="display:none" onchange="uploadDatapack(this)"></label>
+      </div>
+      <table><thead><tr><th>Datapack</th><th>Status</th><th>Size</th><th>Modified</th><th>Actions</th></tr></thead><tbody id="dpBody"></tbody></table>
+    </div>
+    <div class="card">
+      <div class="row between" style="margin-bottom:12px">
+        <div>
+          <h2 style="margin:0">🔌 Native Plugins (.so) &amp; Rhai Feature Scripts (.json)</h2>
+          <p style="font-size:.8rem;color:var(--mut);margin-top:3px">Upload <code>.json</code> Rhai plugins (auto hot-reloads in <code>features/</code>) or armv7 native <code>.so</code> plugins into <code>plugins/</code>.</p>
+        </div>
+        <label class="btn btn-purple btn-sm" style="display:inline-block">⬆ Upload Plugin / Script<input type="file" accept=".so,.json,.wasm" style="display:none" onchange="uploadPlugin(this)"></label>
+      </div>
+      <table><thead><tr><th>Plugin File</th><th>Size</th><th>Modified</th><th>Actions</th></tr></thead><tbody id="plugBody"></tbody></table>
+    </div>
+  </section>
+  </section>
+  <section id="sec-console" class="section">
+    <div class="pills">
+      <button class="pill-tab" data-tab="console" onclick="openTab('console',this)">💻 Console</button>
+      <button class="pill-tab" data-tab="log" onclick="openTab('log',this)">📜 Log</button>
+      <button class="pill-tab" data-tab="files" onclick="openTab('files',this)">📁 Files</button>
+    </div>
+<section id="tab-console" class="tab">
+    <h1>Live Console</h1>
+    <div class="card">
+      <div class="row">
+        <input id="cmdin" placeholder="Type server command (e.g. gamerule keep_inventory true, op DON_GAMER, list ...)" style="flex:1" onkeydown="if(event.key==='Enter')sendCmd()">
+        <button class="btn" onclick="sendCmd()">Execute</button>
+      </div>
+      <pre id="logs" class="term">Waiting for logs...</pre>
+    </div>
+  </section>
+<section id="tab-log" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Server Log (logs/latest.log)</h1>
+      <div class="row">
+        <select id="logLevel" onchange="renderFullLog()">
+          <option value="ALL">All Levels</option>
+          <option value="ERROR">Errors / Crashes Only</option>
+          <option value="WARN">Warnings &amp; Errors</option>
+          <option value="INFO">Info Only</option>
+        </select>
+        <input id="logFilter" placeholder="Search log lines..." oninput="renderFullLog()" style="width:210px">
+        <button class="btn btn-ghost btn-sm" onclick="loadFullLog()">↻ Refresh</button>
+        <button class="btn btn-sm" onclick="downloadFullLog()">⬇ Download</button>
+      </div>
+    </div>
+    <div class="card"><div id="fullLogBox" class="term" style="height:530px">Click Refresh to load latest.log...</div></div>
+  </section>
+<section id="tab-files" class="tab">
+    <h1>Live File Manager &amp; Config Editor</h1>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <span style="font-size:.78rem;color:var(--mut);font-weight:700">QUICK EDIT:</span>
+        <button class="btn btn-ghost btn-sm" onclick="editFile('pumpkin.toml')">⚙ pumpkin.toml</button>
+        <button class="btn btn-ghost btn-sm" onclick="editFile('pumpkinpocket.json')">🧩 pumpkinpocket.json</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadFiles('data')">📁 data/</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadFiles('features')">📁 features/</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadFiles('world/datapacks')">📁 world/datapacks/</button>
+      </div>
+      <div class="row between" style="margin-bottom:12px">
+        <div id="fBread" style="font-family:var(--mono);color:#22d3ee;font-size:.9rem">/</div>
+        <div class="row">
+          <button class="btn btn-ghost btn-sm" onclick="createItem('file')">+ New File</button>
+          <button class="btn btn-ghost btn-sm" onclick="createItem('dir')">+ New Folder</button>
+          <label class="btn btn-sm" style="display:inline-block">⬆ Upload File<input type="file" style="display:none" onchange="uploadFile(this)"></label>
+          <button class="btn btn-ghost btn-sm" onclick="loadFiles(curPath)">↻ Refresh</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th>Actions</th></tr></thead>
+        <tbody id="fBody"></tbody>
+      </table>
+    </div>
+  </section>
+  </section>
+  <section id="sec-ai" class="section">
+    <div class="pills">
+      <button class="pill-tab" data-tab="ai" onclick="openTab('ai',this)">🤖 AI Agents</button>
+    </div>
+<section id="tab-ai" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">🤖 AI Agents</h1>
+      <button class="btn btn-ghost btn-sm" onclick="loadAi()">↻ Refresh</button>
+    </div>
+    <div class="card">
+      <div class="row between" style="margin-bottom:10px">
+        <div>
+          <span id="aiStateBadge" class="pill pill-STOPPED"><span class="dot"></span><span id="aiStateTxt">OFF</span></span>
+          <div id="aiStatusMeta" style="color:var(--mut);font-size:.82rem;margin-top:8px">Loading…</div>
+        </div>
+        <button id="aiMasterBtn" class="btn btn-green" onclick="aiMasterToggle()">Turn AI ON</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <span style="color:var(--mut);font-size:.84rem">Quick timer:</span>
+        <button class="btn btn-ghost btn-sm" onclick="aiTurnOn(30)">30m</button>
+        <button class="btn btn-ghost btn-sm" onclick="aiTurnOn(60)">60m</button>
+        <button class="btn btn-ghost btn-sm" onclick="aiTurnOn(120)">2h</button>
+        <button class="btn btn-ghost btn-sm" onclick="aiTurnOn(0)">No Limit</button>
+        <button class="btn btn-red btn-sm" onclick="aiTurnOff()">OFF</button>
+      </div>
+      <div class="row" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+        <button id="aiTestApiBtn" class="btn btn-ghost btn-sm" type="button" onclick="aiTestApi()">🧪 Test API</button>
+        <button id="aiTestBodyBtn" class="btn btn-ghost btn-sm" type="button" onclick="aiTestBody()">🧪 Test Say &amp; Move</button>
+      </div>
+      <pre id="aiTestOut" style="display:none;background:rgba(2,6,23,.75);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:var(--mono);font-size:.76rem;white-space:pre-wrap;word-break:break-word;margin:6px 0 8px;max-height:220px;overflow:auto"></pre>
+      <label class="row" style="gap:8px"><input type="checkbox" id="aiWebSearch" style="width:auto"> <span>Live Web Search (cached wiki / Gemini grounding)</span></label>
+    </div>
+    <div class="card">
+      <div class="row between" style="margin-bottom:10px">
+        <h2 style="margin:0">Providers &amp; API Keys (Priority 1 → 2 → 3)</h2>
+        <button class="btn btn-ghost btn-sm" onclick="aiAddProvider()">+ Add Provider</button>
+      </div>
+      <div id="aiProviders"></div>
+    </div>
+    <div class="card">
+      <div class="row between" style="margin-bottom:10px">
+        <h2 style="margin:0">Agent Editor</h2>
+        <button class="btn btn-amber btn-sm" onclick="aiRespawn()">♻ Respawn NPC</button>
+      </div>
+      <div id="aiAgents"></div>
+    </div>
+    <div class="row" style="margin-bottom:24px">
+      <button class="btn" onclick="saveAi()">💾 Save &amp; Hot-Reload</button>
+      <button class="btn btn-ghost" onclick="loadAi()">↺ Reload From Disk</button>
+    </div>
+  </section>
+  </section>
+  <section id="sec-security" class="section">
+    <div class="pills">
+      <button class="pill-tab" data-tab="security" onclick="openTab('security',this)">🛡️ Security &amp; Launcher</button>
+      <button class="pill-tab" data-tab="staff" onclick="openTab('staff',this)">🔐 Staff Access</button>
+      <button class="pill-tab" data-tab="playit" onclick="openTab('playit',this)">🌐 Playit.gg</button>
+      <button class="pill-tab" data-tab="nodes" onclick="openTab('nodes',this);loadTunnelNodes()">🧭 Nodes</button>
+    </div>
+<section id="tab-security" class="tab">
+    <div class="row between" style="margin-bottom:10px">
+      <h1 style="margin:0">🛡️ Security &amp; Launcher Anti-Cheat Control</h1>
+      <a class="btn btn-ghost btn-sm" href="/security" target="_blank" style="text-decoration:none">Open Fullscreen ↗</a>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      <iframe id="secFrame" src="/security" style="width:100%;height:78vh;min-height:620px;border:0;display:block;background:#04070f"></iframe>
+    </div>
+  </section>
+<section id="tab-staff" class="tab">
+    <div class="row between" style="margin-bottom:12px">
+      <h1 style="margin:0">Staff Access PINs (Per-Tab Permissions)</h1>
+      <button class="btn btn-ghost btn-sm" onclick="loadStaff()">↻ Refresh</button>
+    </div>
+    <div class="card">
+      <h2>+ Create Staff PIN</h2>
+      <p style="font-size:.82rem;color:var(--mut);margin-bottom:10px">Give moderators their own PBKDF2-hashed PIN limited only to the tabs you select below. Owner PIN always keeps full control.</p>
+      <div class="row" style="margin-bottom:12px">
+        <input id="stName" placeholder="Staff name (e.g. Moderator1)" style="width:220px">
+        <input id="stPin" type="text" placeholder="PIN (min 4 chars)" style="width:180px">
+        <button class="btn btn-green btn-sm" onclick="addStaff()">+ Create Staff PIN</button>
+      </div>
+      <div class="row" id="stTabChecks" style="gap:10px;font-size:.84rem">
+        <label><input type="checkbox" value="server" checked> Server</label>
+        <label><input type="checkbox" value="console" checked> Console</label>
+        <label><input type="checkbox" value="log" checked> Log</label>
+        <label><input type="checkbox" value="players" checked> Players</label>
+        <label><input type="checkbox" value="shop"> Shop &amp; Economy</label>
+        <label><input type="checkbox" value="gamerules"> Gamerules</label>
+        <label><input type="checkbox" value="options"> Options</label>
+        <label><input type="checkbox" value="files"> Files</label>
+        <label><input type="checkbox" value="worlds"> Worlds</label>
+        <label><input type="checkbox" value="packs"> Datapacks &amp; Plugins</label>
+        <label><input type="checkbox" value="backups"> Backups</label>
+        <label><input type="checkbox" value="features"> Features</label>
+        <label><input type="checkbox" value="events"> Events</label>
+        <label><input type="checkbox" value="playit"> Playit</label>
+      </div>
+    </div>
+    <div class="card">
+      <table><thead><tr><th>Staff Name</th><th>Allowed Tabs</th><th>Created</th><th>Action</th></tr></thead><tbody id="stBody"></tbody></table>
+    </div>
+  </section>
+<section id="tab-playit" class="tab">
+    <h1>Playit.gg Tunnels</h1>
+    <div class="card">
+      <div class="row" style="margin-bottom:14px">
+        <button class="btn btn-green" onclick="postJson('/api/playit',{action:'start'})">▶ Start Playit</button>
+        <button class="btn btn-ghost" onclick="postJson('/api/playit',{action:'stop'})">■ Stop</button>
+        <button class="btn btn-red" onclick="postJson('/api/playit',{action:'reset'})">Reset Claim</button>
+      </div>
+      <div id="plInfo" style="line-height:1.9;font-size:.92rem"></div>
+    </div>
+  </section>
+<section id="tab-nodes" class="tab">
+    <div class="row between" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      <h1 style="margin:0">🧭 Nodes</h1>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" onclick="loadTunnelNodes()">↻ Refresh</button>
+        <button class="btn btn-red btn-sm" onclick="allNodesOff()">⛔ All nodes off</button>
+      </div>
+    </div>
+    <div class="card">
+      <p style="font-size:.82rem;color:var(--mut);margin-bottom:12px">Every node phone connects out to this hub automatically and appears here. Open Panel signs you in to the node's own LAN panel without a PIN prompt. Commands and credential changes go through the secure tunnel.</p>
+      <div id="tnBody">No nodes connected yet.</div>
+    </div>
+    <div class="card" id="hubCredCard">
+      <div class="row between" style="margin-bottom:10px">
+        <h2 style="margin:0">🔐 Hub Credentials &amp; Remote Access</h2>
+        <button class="btn btn-ghost btn-sm" onclick="loadHubCreds()">↻ Reload</button>
+      </div>
+      <div id="hubCredBody" style="font-size:.86rem;line-height:1.8">Loading...</div>
+    </div>
+  </section>
+  </section>
+</main>
+</div>
+
+<nav class="bottomnav">
+  <button class="navbtn active" data-section="home" onclick="openSection('home',this)"><span class="ni">⚡</span><span class="nav-lbl">Home</span></button>
+  <button class="navbtn" data-section="players" onclick="openSection('players',this)"><span class="ni">👥</span><span class="nav-lbl">Players</span></button>
+  <button class="navbtn" data-section="controls" onclick="openSection('controls',this)"><span class="ni">🎛️</span><span class="nav-lbl">Controls</span></button>
+  <button class="navbtn" data-section="ai" onclick="openSection('ai',this)"><span class="ni">🤖</span><span class="nav-lbl">AI</span></button>
+  <button class="navbtn" data-section="console" onclick="openSection('console',this)"><span class="ni">💻</span><span class="nav-lbl">Console</span></button>
+  <button class="navbtn" data-section="security" onclick="openSection('security',this)"><span class="ni">🛡️</span><span class="nav-lbl">Security</span></button>
+</nav>
+
+<!-- FILE EDITOR MODAL -->
+<div id="edModal" class="modal">
+  <div class="modal-card">
+    <div class="row between">
+      <div>
+        <strong id="edTitle" style="font-family:var(--mono);color:#6bb9ff"></strong>
+        <span id="edHint" style="font-size:.76rem;color:var(--mut);margin-left:10px">Ctrl+S to save</span>
+      </div>
+      <div class="row">
+        <button class="btn btn-green btn-sm" onclick="saveFile(false)">💾 Save</button>
+        <button class="btn btn-amber btn-sm" onclick="saveFile(true)">💾 Save &amp; Restart</button>
+        <button class="btn btn-ghost btn-sm" onclick="closeEd()">Close</button>
+      </div>
+    </div>
+    <textarea id="edArea" spellcheck="false" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();saveFile(false);}"></textarea>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script>
+let curPath = "";
+let edPath = "";
+let fullLogRaw = "";
+let gamerulesCache = [];
+
+const pin = () => { const el=document.getElementById("pin"); return el?el.value.trim():""; };
+let sessionAuthed = false;
+const isAuthed = () => sessionAuthed || !!pin();
+const escHtml = s => String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const escJs = s => String(s??"").replace(/\\/g,"\\\\").replace(/'/g,"\\'");
+function _u8(s){return new TextEncoder().encode(s);}
+function _hex(b){let s="";for(let i=0;i<b.length;i++)s+=b[i].toString(16).padStart(2,"0");return s;}
+function _unhex(h){const a=new Uint8Array(h.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a;}
+const _SHAK=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function _sha(b){
+  const l=b.length, bitLen=l*8, plen=((l+72)>>6)<<6;
+  const m=new Uint8Array(plen); m.set(b); m[l]=0x80;
+  const hi=Math.floor(bitLen/4294967296), lo=bitLen>>>0;
+  m[plen-8]=(hi>>>24)&255;m[plen-7]=(hi>>>16)&255;m[plen-6]=(hi>>>8)&255;m[plen-5]=hi&255;
+  m[plen-4]=(lo>>>24)&255;m[plen-3]=(lo>>>16)&255;m[plen-2]=(lo>>>8)&255;m[plen-1]=lo&255;
+  const H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const w=new Uint32Array(64);
+  for(let off=0;off<plen;off+=64){
+    for(let i=0;i<16;i++)w[i]=((m[off+i*4]<<24)|(m[off+i*4+1]<<16)|(m[off+i*4+2]<<8)|m[off+i*4+3])|0;
+    for(let i=16;i<64;i++){
+      const s0=((w[i-15]>>>7)|(w[i-15]<<25))^((w[i-15]>>>18)|(w[i-15]<<14))^(w[i-15]>>>3);
+      const s1=((w[i-2]>>>17)|(w[i-2]<<15))^((w[i-2]>>>19)|(w[i-2]<<13))^(w[i-2]>>>10);
+      w[i]=(w[i-16]+s0+w[i-7]+s1)|0;
+    }
+    let a=H[0],bb=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for(let i=0;i<64;i++){
+      const S1=((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7));
+      const ch=(e&f)^(~e&g);
+      const t1=(h+S1+ch+_SHAK[i]+w[i])|0;
+      const S0=((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10));
+      const maj=(a&bb)^(a&c)^(bb&c);
+      const t2=(S0+maj)|0;
+      h=g;g=f;f=e;e=(d+t1)|0;d=c;c=bb;bb=a;a=(t1+t2)|0;
+    }
+    H[0]=(H[0]+a)|0;H[1]=(H[1]+bb)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;
+    H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+  }
+  const out=new Uint8Array(32);
+  for(let i=0;i<8;i++){out[i*4]=(H[i]>>>24)&255;out[i*4+1]=(H[i]>>>16)&255;out[i*4+2]=(H[i]>>>8)&255;out[i*4+3]=H[i]&255;}
+  return out;
+}
+function _cat(a,b){const o=new Uint8Array(a.length+b.length);o.set(a);o.set(b,a.length);return o;}
+function _hmac(key,msg){
+  let k=key; if(k.length>64)k=_sha(k);
+  const kp=new Uint8Array(64); kp.set(k);
+  const ip=new Uint8Array(64), op=new Uint8Array(64);
+  for(let i=0;i<64;i++){ip[i]=kp[i]^0x36;op[i]=kp[i]^0x5c;}
+  return _sha(_cat(op,_sha(_cat(ip,msg))));
+}
+function _pbkdf2(pin,salt,iters){
+  const pw=_u8(pin);
+  const b=new Uint8Array(salt.length+4); b.set(salt); b[salt.length+3]=1;
+  let u=_hmac(pw,b); const out=u.slice();
+  for(let i=1;i<iters;i++){u=_hmac(pw,u);for(let j=0;j<32;j++)out[j]^=u[j];}
+  return out;
+}
+
+function toast(msg, err=false){
+  const t=document.getElementById("toast");
+  t.textContent=msg; t.style.background=err?"var(--red)":"var(--blue)";
+  t.style.display="block"; clearTimeout(window._tt);
+  window._tt=setTimeout(()=>t.style.display="none",3200);
+}
+function hdrs(json=false){
+  const h={"X-Requested-With":"FreedomPanel"};
+  const p=pin();
+  if(p){ h["X-Pocket-Pin"]=p; h["Authorization"]="Bearer "+p; }
+  if(json) h["Content-Type"]="application/json";
+  return h;
+}
+async function api(url, opts={}){
+  opts.headers=Object.assign(hdrs(!!opts.body), opts.headers||{});
+  opts.credentials="same-origin";
+  const r=await fetch(url, opts);
+  let d={}; try{ d=await r.json(); }catch(_){}
+  if(r.status===401 && sessionAuthed && !pin()){ sessionAuthed=false; }
+  if(!r.ok) throw new Error(d.error||d.message||("HTTP "+r.status));
+  return d;
+}
+async function unlock(){
+  const p=pin();
+  if(!p) return toast("Enter your PIN or password",true);
+  try{
+    const ch=await api("/api/auth/challenge",{method:"POST",body:"{}"});
+    const key=_pbkdf2(p,_unhex(ch.salt),ch.iterations||12000);
+    const proof=_hex(_hmac(key,_u8(ch.nonce)));
+    const res=await fetch("/api/auth/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-Requested-With":"FreedomPanel"},body:JSON.stringify({sid:ch.sid,proof:proof})});
+    const d=await res.json().catch(()=>({}));
+    if(!res.ok){ toast(d.error||"Login failed",true); return; }
+    sessionAuthed=true;
+    const el=document.getElementById("pin"); if(el) el.value="";
+    try{ localStorage.removeItem("pp_pin"); }catch(_){}
+    toast("Unlocked as "+(d.role==="staff"?("staff: "+d.name):"owner"));
+    refresh();
+  }catch(e){ toast(e.message||"Login failed",true); }
+}
+async function logoutPanel(){
+  try{ await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin",headers:{"X-Requested-With":"FreedomPanel"}}); }catch(_){}
+  sessionAuthed=false;
+  try{ localStorage.removeItem("pp_pin"); }catch(_){}
+  const as=document.getElementById("authState"); if(as) as.textContent="Locked — enter PIN or password";
+  const el=document.getElementById("pin"); if(el) el.value="";
+}
+const SECTION_DEFAULT={home:"server",players:"players",controls:"shop",ai:"ai",console:"console",security:"security"};
+let lastTabBySection={};
+function openSection(name){
+  const sec=document.getElementById("sec-"+name);
+  if(!sec) return;
+  const pill=sec.querySelector(".pill-tab.active")||sec.querySelector('.pill-tab[data-tab="'+(lastTabBySection[name]||SECTION_DEFAULT[name])+'"]')||sec.querySelector(".pill-tab");
+  openTab(pill?pill.dataset.tab:SECTION_DEFAULT[name], pill||null);
+}
+function openTab(name, btn){
+  const panel=document.getElementById("tab-"+name);
+  if(!panel) return;
+  if(!btn) btn=document.querySelector('.pill-tab[data-tab="'+name+'"]');
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.querySelectorAll(".pill-tab").forEach(b=>b.classList.remove("active"));
+  panel.classList.add("active");
+  try{ if(location.hash!=="#"+name) history.replaceState(null,"","#"+name); }catch(_){}
+  if(name==="ai" && isAuthed()) loadAi();
+  if(btn) btn.classList.add("active");
+  const sec=panel.closest(".section");
+  if(sec){
+    document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+    sec.classList.add("active");
+    const sname=sec.id.replace("sec-","");
+    lastTabBySection[sname]=name;
+    document.querySelectorAll(".navbtn").forEach(b=>b.classList.toggle("active", b.dataset.section===sname));
+  }
+  if(!isAuthed()) return;
+  if(name==="files") loadFiles(curPath);
+  if(name==="options") loadOptions();
+  if(name==="gamerules") loadGamerules();
+  if(name==="players") loadLists();
+  if(name==="shop") loadShop();
+  if(name==="worlds") loadWorlds();
+  if(name==="packs") loadPacks();
+  if(name==="log") loadFullLog();
+  if(name==="staff") loadStaff();
+  if(name==="nodes") loadTunnelNodes();
+}
+function openPlayerSub(sub, btn){
+  document.querySelectorAll("[id^='psub-']").forEach(e=>e.classList.add("hide"));
+  document.querySelectorAll("#tab-players .subtabs button").forEach(b=>b.classList.remove("active"));
+  document.getElementById("psub-"+sub).classList.remove("hide");
+  btn.classList.add("active");
+  if(sub!=="online" && isAuthed()) loadLists();
+}
+function fmtSize(b){
+  if(b<1024) return b+" B";
+  if(b<1048576) return (b/1024).toFixed(1)+" KB";
+  return (b/1048576).toFixed(2)+" MB";
+}
+function copyText(t){ navigator.clipboard.writeText(t); toast("Copied: "+t); }
+async function post(u,b=""){
+  try{ await fetch(u,{method:"POST",headers:hdrs(false),body:b}); toast("Action sent"); setTimeout(refresh,350); }
+  catch(e){ toast(e.message,true); }
+}
+async function postJson(u,o){
+  try{ const r=await api(u,{method:"POST",body:JSON.stringify(o)}); toast(r.message||"Done"); setTimeout(refresh,350); return r; }
+  catch(e){ toast(e.message,true); return null; }
+}
+function tnBadge(online, age){
+  return online ? '<span class="badge badge-ok">ONLINE</span>' : '<span class="badge badge-warn">OFFLINE '+escHtml(age||0)+'s</span>';
+}
+function tnFmtAge(sec){
+  sec=Number(sec||0);
+  if(sec<60) return sec+"s";
+  if(sec<3600) return Math.floor(sec/60)+"m";
+  if(sec<86400) return Math.floor(sec/3600)+"h";
+  return Math.floor(sec/86400)+"d";
+}
+async function loadTunnelNodes(){
+  const body=document.getElementById("tnBody");
+  if(!body || !isAuthed()) return;
+  try{
+    const d=await api("/api/admin/tunnel/nodes");
+    const nodes=d.nodes||[];
+    if(!nodes.length){
+      body.innerHTML="No nodes registered yet. Install the node APK on a phone and make sure it has internet access.";
+      loadHubCreds();
+      return;
+    }
+    body.innerHTML=nodes.map(n=>{
+      const id=String(n.node_id||"");
+      const idAttr=escHtml(id);
+      const jsId=escJs(id);
+      const online=!!n.online;
+      const st=n.status||{};
+      const summary=online
+        ?('State <b>'+escHtml(st.state||"—")+'</b> · Players <b>'+(st.online_players||0)+'/'+(st.max_players||0)+'</b> · TPS <b>'+Number(st.tps||0).toFixed(1)+'</b> · '+Number(st.temp_c||0).toFixed(1)+'°C · RAM <b>'+(st.ram_used_mb||0)+'/'+(st.ram_total_mb||0)+' MB</b>'+(st.uptime_secs?' · Up '+tnFmtAge(st.uptime_secs):''))
+        :('Last seen '+tnFmtAge(n.age_secs)+' ago · '+(st.state?('last state '+escHtml(st.state)):''));
+      const credMeta = n.pin_known
+        ? '<span class="badge badge-ok">PIN set by hub'+(n.pin_set_at_ms?(' · '+escHtml(new Date(n.pin_set_at_ms).toLocaleDateString())):'')+'</span>'
+        : '<span class="badge badge-warn">PIN not managed by hub</span>';
+      return '<div style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px">'
+        +'<div class="row between" style="gap:8px;flex-wrap:wrap"><div><strong>'+escHtml(n.node_name||id)+'</strong> '+tnBadge(online,n.age_secs)+(n.blocked?' <span class="badge" style="background:#7f1d1d;color:#fca5a5">BLOCKED</span>':'')+'</div>'
+        +'<div style="font-size:.78rem;color:var(--mut);font-family:var(--mono)">'+idAttr+'</div></div>'
+        +'<div style="font-size:.82rem;color:var(--mut);margin:6px 0 10px">'+summary+(n.platform?(' · '+escHtml(n.platform)):'')+'</div>'
+        +'<div class="row" style="flex-wrap:wrap;gap:8px">'
+        +'<button class="btn btn-green btn-sm" '+(online?'':'disabled')+' onclick="openNodePanel(\''+jsId+'\')">🖥 Open Panel</button>'
+        +'<button class="btn btn-green btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'start\')">▶ Start</button>'
+        +'<button class="btn btn-red btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'stop\')">■ Stop</button>'
+        +'<button class="btn btn-amber btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'restart\')">↺ Restart</button>'
+        +'<button class="btn btn-ghost btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'save\')">💾 Save</button>'
+        +'<button class="btn btn-ghost btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'status\')">⌁ Status</button>'
+        +'</div>'
+        +'<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><input id="tnCmd-'+idAttr+'" placeholder="Console command for this node (e.g. say hello)" style="flex:1;min-width:200px"><button class="btn btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'command\')">Send</button></div>'
+        +'<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><input id="tnName-'+idAttr+'" placeholder="New node name" value="'+escHtml(n.node_name||"")+'" style="width:190px"><button class="btn btn-ghost btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'rename\')">✎ Rename</button>'
+        +'<input id="tnPin-'+idAttr+'" placeholder="New panel PIN (blank = auto 6 digits)" style="width:230px"><button class="btn btn-amber btn-sm" onclick="tunnelCmd(\''+jsId+'\',\'set_pin\')">🔑 Set PIN</button>'
+        +'<button class="btn btn-ghost btn-sm" onclick="revealNodePin(\''+jsId+'\')">👁 Show current PIN</button></div>'
+        +'<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">'+credMeta
+        +'<button class="btn btn-ghost btn-sm" '+(n.blocked?'':'disabled')+' onclick="nodeBlock(\''+jsId+'\',false)">Unblock</button>'
+        +'<button class="btn btn-red btn-sm" '+(n.blocked?'disabled':'')+' onclick="nodeBlock(\''+jsId+'\',true)">Block node</button>'
+        +'<button class="btn btn-red btn-sm" onclick="nodeRemove(\''+jsId+'\')">Remove node</button>'
+        +'</div></div>';
+    }).join("");
+    loadHubCreds();
+  }catch(e){ body.innerHTML="Could not load nodes: "+escHtml(e.message); }
+}
+async function tunnelCmd(nodeId, action){
+  const extra={};
+  if(action==="command"){
+    const el=document.getElementById("tnCmd-"+nodeId);
+    const c=el?el.value.trim():"";
+    if(!c) return toast("Enter a command for this node",true);
+    extra.command=c;
+  }
+  if(action==="rename"){
+    const el=document.getElementById("tnName-"+nodeId);
+    const nm=el?el.value.trim():"";
+    if(!nm) return toast("Enter a new node name",true);
+    extra.name=nm;
+  }
+  if(action==="set_pin"){
+    const el=document.getElementById("tnPin-"+nodeId);
+    const p=el?el.value.trim():"";
+    if(p && p.length<4) return toast("PIN must be at least 4 characters",true);
+    extra.pin=p;
+  }
+  try{
+    const r=await api("/api/admin/tunnel/command",{method:"POST",body:JSON.stringify(Object.assign({node_id:nodeId,action:action},extra))});
+    if(action==="set_pin" && r.pin){
+      alert("New panel PIN for "+nodeId+":\n\n"+r.pin+"\n\nKeep it safe. Use \"Show current PIN\" to see it again.");
+    }
+    toast(r.message||(r.ok?"Done":"Failed")+" ("+nodeId+")", !r.ok);
+    const el=document.getElementById("tnCmd-"+nodeId); if(el) el.value="";
+    const pe=document.getElementById("tnPin-"+nodeId); if(pe) pe.value="";
+  }catch(e){ toast(e.message||"Command failed",true); }
+  setTimeout(loadTunnelNodes,500);
+}
+async function revealNodePin(nodeId){
+  try{
+    const r=await api("/api/admin/tunnel/credentials?node_id="+encodeURIComponent(nodeId));
+    if(r.pin_set) alert("Current panel PIN for "+nodeId+":\n\n"+r.pin+"\n\nSet by hub on "+(r.set_at_ms?new Date(r.set_at_ms).toLocaleString():"unknown date"));
+    else alert("No PIN is stored on the hub for this node. Set one with Set PIN.");
+  }catch(e){ toast(e.message,true); }
+}
+async function openNodePanel(nodeId){
+  try{
+    const r=await api("/api/admin/tunnel/ticket",{method:"POST",body:JSON.stringify({node_id:nodeId})});
+    const w=window.open(r.path,"_blank");
+    if(!w) location.href=r.path;
+  }catch(e){ toast(e.message||"Could not open node panel",true); }
+}
+async function allNodesOff(){
+  if(!confirm("Stop the Minecraft server on ALL online nodes?\n\nNodes stay connected and can be started again.")) return;
+  try{
+    const r=await api("/api/admin/tunnel/nodes/all-stop",{method:"POST",body:"{}"});
+    const lines=(r.results||[]).map(x=>x.node_id+": "+(x.ok?"stopped":(x.error||x.message||"failed"))).join("\n");
+    alert("All nodes off: "+r.stopped_count+" stopped, "+r.failed_count+" failed\n\n"+lines);
+    loadTunnelNodes();
+  }catch(e){ toast(e.message,true); }
+}
+async function nodeBlock(nodeId, blocked){
+  if(blocked && !confirm("Block node "+nodeId+"? It will be disconnected and refused until unblocked.")) return;
+  try{ await api("/api/admin/tunnel/node/block",{method:"POST",body:JSON.stringify({node_id:nodeId,blocked:!!blocked})}); toast(blocked?"Node blocked":"Node unblocked"); loadTunnelNodes(); }
+  catch(e){ toast(e.message,true); }
+}
+async function nodeRemove(nodeId){
+  if(!confirm("Remove node "+nodeId+" from the hub list?")) return;
+  try{ await api("/api/admin/tunnel/node/remove",{method:"POST",body:JSON.stringify({node_id:nodeId})}); toast("Node removed"); loadTunnelNodes(); }
+  catch(e){ toast(e.message,true); }
+}
+let hubCredCache={};
+async function loadHubCreds(){
+  const body=document.getElementById("hubCredBody");
+  if(!body || !isAuthed()) return;
+  try{
+    const d=await api("/api/admin/hub/credentials");
+    hubCredCache=d;
+    body.innerHTML=
+      '<div><b>Hub Admin Password:</b> <code>'+escHtml(d.admin_password||"")+'</code> '
+      +'<button class="btn btn-ghost btn-sm" onclick="copyText(hubCredCache.admin_password||\'\')">Copy</button> '
+      +'<button class="btn btn-amber btn-sm" onclick="hubRotate(\'admin\')">Rotate</button></div>'
+      +'<div><b>Launcher Handshake Secret:</b> <code>'+escHtml(d.handshake_secret||"")+'</code> '
+      +'<button class="btn btn-ghost btn-sm" onclick="copyText(hubCredCache.handshake_secret||\'\')">Copy</button> '
+      +'<button class="btn btn-amber btn-sm" onclick="hubRotate(\'handshake\')">Rotate</button></div>'
+      +'<div><label style="font-size:.8rem"><input type="checkbox" id="hubLegacy" '+(d.allow_legacy_handshake?'checked':'')+' onchange="hubSetLegacy(this.checked)"> Accept old launcher handshake secret (keep ON until a new launcher build embeds the secret above)</label></div>'
+      +'<div style="font-size:.8rem;color:var(--mut);margin-top:8px">Remote access: point one Playit TCP tunnel at this phone\'s <b>7777</b> (security API + node tunnel) and a second Playit TCP tunnel at <b>8088</b> (this web panel). Log in with your PIN or the admin password. The panel requires login for every route.</div>'
+      +'<div style="margin-top:10px"><b>GitHub Pages address backup</b> <span style="font-size:.8rem;color:var(--mut)">('+escHtml(d.github_config_url||"")+')</span>'
+      +'<div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><input id="hubPubUrls" placeholder="Public hub URL(s), comma separated (e.g. http://your-tunnel.tun.ply.gg:12345)" style="flex:1;min-width:240px" oninput="hubGenPages()">'
+      +'<button class="btn btn-ghost btn-sm" onclick="hubGenPages()">Generate JSON</button></div>'
+      +'<textarea id="hubPagesJson" rows="4" spellcheck="false" style="width:100%;margin-top:8px;font-family:var(--mono);font-size:.78rem" onclick="this.select()"></textarea>'
+      +'<div id="hubPagesCmd" style="font-size:.76rem;color:var(--mut);word-break:break-all;margin-top:4px"></div></div>';
+    hubGenPages();
+  }catch(e){ body.textContent="Could not load hub credentials: "+e.message; }
+}
+async function hubRotate(which){
+  if(!confirm("Rotate the "+which+" credential now? Copy the new value afterwards.")) return;
+  try{
+    const payload = which==="admin" ? {rotate_admin:true} : {rotate_handshake:true};
+    const d=await api("/api/admin/hub/credentials",{method:"POST",body:JSON.stringify(payload)});
+    hubCredCache=d; toast("Rotated. Copy the new value now.");
+    loadHubCreds();
+  }catch(e){ toast(e.message,true); }
+}
+async function hubSetLegacy(allow){
+  try{ const d=await api("/api/admin/hub/credentials",{method:"POST",body:JSON.stringify({allow_legacy_handshake:!!allow})}); hubCredCache=d; toast(allow?"Legacy handshake accepted":"Legacy handshake disabled"); }
+  catch(e){ toast(e.message,true); }
+}
+function hubGenPages(){
+  const ta=document.getElementById("hubPagesJson");
+  const cmd=document.getElementById("hubPagesCmd");
+  if(!ta) return;
+  const inp=document.getElementById("hubPubUrls");
+  const raw=(inp?inp.value:"").split(",").map(x=>x.trim()).filter(Boolean);
+  const doc={schema_version:1, hub_url:raw[0]||"", hub_urls:raw, updated_at:new Date().toISOString()};
+  const txt=JSON.stringify(doc,null,2);
+  ta.value=txt;
+  if(cmd){
+    const b64 = btoa(unescape(encodeURIComponent(txt)));
+    cmd.textContent = "gh api -X PUT repos/sahadat01832-del/freedom-smp-config/contents/nodes.json -f message='Update hub address backup' -f content='"+b64+"'";
+  }
+}
+function cmd(c){ post("/api/command",c); }
+function sendCmd(){ const e=document.getElementById("cmdin"); if(e.value.trim()){ cmd(e.value.trim()); e.value=""; } }
+function broadcast(){ const e=document.getElementById("bc"); if(e.value.trim()){ cmd("say "+e.value.trim()); e.value=""; } }
+function pmod(a){
+  const n=document.getElementById("ptgt").value.trim();
+  if(!n) return toast("Enter username or IP",true);
+  postJson("/api/player",{action:a,name:n,reason:document.getElementById("preason").value.trim()});
+}
+function pushEv(){ postJson("/api/event",{action:"push",id:"",payload:document.getElementById("evjson").value}); }
+
+// MOTD visual color bar
+const MC_COLORS=[
+  ["0","#000000"],["1","#0000AA"],["2","#00AA00"],["3","#00AAAA"],
+  ["4","#AA0000"],["5","#AA00AA"],["6","#FFAA00"],["7","#AAAAAA"],
+  ["8","#555555"],["9","#5555FF"],["a","#55FF55"],["b","#55FFFF"],
+  ["c","#FF5555"],["d","#FF55FF"],["e","#FFFF55"],["f","#FFFFFF"]
+];
+const MC_FMT=[["l","B"],["o","I"],["n","U"],["r","Reset"]];
+function initMotdBar(){
+  const box=document.getElementById("motdColors");
+  if(!box || box.dataset.ready) return;
+  box.dataset.ready="1";
+  box.innerHTML=MC_COLORS.map(([c,hex])=>`<button type="button" class="motd-swatch" title="§${c}" style="background:${hex}" onclick="insertMotdCode('§${c}')"></button>`).join("")
+    + MC_FMT.map(([c,lbl])=>`<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:.73rem" onclick="insertMotdCode('§${c}')">${lbl}</button>`).join("");
+}
+function insertMotdCode(code){
+  const el=document.getElementById("motdEditor");
+  const pos=el.selectionStart??el.value.length;
+  el.value=el.value.slice(0,pos)+code+el.value.slice(el.selectionEnd??pos);
+  el.focus(); el.selectionStart=el.selectionEnd=pos+code.length;
+  syncMotdFromEditor();
+}
+function renderMotdHtml(text){
+  const map=Object.fromEntries(MC_COLORS);
+  let color="#ffffff", bold=false, italic=false, under=false, out="";
+  for(let i=0;i<text.length;i++){
+    if((text[i]==="§"||text[i]==="&") && i+1<text.length){
+      const code=text[i+1].toLowerCase();
+      if(map[code]){ color=map[code]; bold=italic=under=false; i++; continue; }
+      if(code==="l"){ bold=true; i++; continue; }
+      if(code==="o"){ italic=true; i++; continue; }
+      if(code==="n"){ under=true; i++; continue; }
+      if(code==="r"){ color="#ffffff"; bold=italic=under=false; i++; continue; }
+    }
+    const st=`color:${color};${bold?"font-weight:700;":""}${italic?"font-style:italic;":""}${under?"text-decoration:underline;":""}`;
+    out+=`<span style="${st}">${escHtml(text[i])}</span>`;
+  }
+  return out||"<span style='color:var(--mut)'>(empty MOTD)</span>";
+}
+function syncMotdFromEditor(){
+  const val=document.getElementById("motdEditor").value;
+  document.getElementById("motdPreview").innerHTML=renderMotdHtml(val);
+  const optInput=document.querySelector('[data-k="motd"]');
+  if(optInput) optInput.value=val;
+}
+function uploadIcon(input){
+  const f=input.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=async()=>{
+    try{
+      const res=await api("/api/icon/upload",{method:"POST",body:JSON.stringify({data_b64:r.result.split(",")[1]})});
+      toast(res.message||"Uploaded server-icon.png");
+      refreshIconPreview();
+    }catch(e){ toast(e.message,true); }
+    input.value="";
+  };
+  r.readAsDataURL(f);
+}
+function refreshIconPreview(){
+  const img=document.getElementById("iconPrev");
+  if(!img||!isAuthed()) return;
+  img.style.opacity="1";
+  img.src="/api/icon?pin="+encodeURIComponent(pin())+"&t="+Date.now();
+}
+
+function fmtUptime(s){
+  s=Number(s||0); if(s<=0) return "Offline";
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
+  return (h?h+"h ":"")+(m?m+"m ":"")+sec+"s";
+}
+let scheduleSynced=false;
+
+async function refresh(){
+  if(!isAuthed()) return;
+  try{
+    const d=await api("/api/status");
+    sessionAuthed=true;
+    const roleLbl = d.auth_role==="staff" ? ("Staff: "+(d.auth_name||"Mod")) : "Owner";
+    document.getElementById("authState").textContent=`Connected (${roleLbl}) • PumpkinPocket v${d.version} (${d.abi})`;
+    document.getElementById("sideVer").textContent="v"+d.version+" • "+d.abi;
+    document.getElementById("sideMeta").innerHTML="Role: <b>"+escHtml(roleLbl)+"</b><br>State: <b>"+escHtml(d.state)+"</b> ("+fmtUptime(d.uptime_secs)+")<br>Java: "+escHtml(d.java_lan)+"<br>Bedrock: "+escHtml(d.bedrock_lan);
+    if(Array.isArray(d.allowed_tabs)){
+      const allowed=new Set(d.allowed_tabs);
+      if(d.auth_role!=="staff") allowed.add("ai");
+      document.querySelectorAll("button[data-tab]").forEach(b=>{
+        const ok=allowed.has(b.dataset.tab);
+        b.style.display=ok?"":"none";
+      });
+      document.querySelectorAll(".navbtn").forEach(b=>{
+        const sec=document.getElementById("sec-"+b.dataset.section);
+        if(!sec) return;
+        const pills=[...sec.querySelectorAll(".pill-tab")];
+        const any=pills.length?pills.some(p=>allowed.has(p.dataset.tab)):allowed.has("server");
+        b.style.display=any?"":"none";
+      });
+    }
+    const isHubRole = d.app_role==="hub";
+    const tnPill=document.querySelector('.pill-tab[data-tab="nodes"]');
+    if(tnPill) tnPill.style.display = isHubRole ? "" : "none";
+    if(d.app_role==="node"){
+      const secNav=document.querySelector('.navbtn[data-section="security"]');
+      if(secNav) secNav.style.display="none";
+      const secEl=document.getElementById("sec-security");
+      if(secEl){ const wasActive=secEl.classList.contains("active"); secEl.style.display="none"; if(wasActive) openSection("home"); }
+    }
+    if(!aiConfig && document.getElementById("tab-ai")?.classList.contains("active")) loadAi();
+    const wdTxt=document.getElementById("wdStatusTxt");
+    if(wdTxt){
+      wdTxt.textContent=`Uptime: ${fmtUptime(d.uptime_secs)} · Crash Watchdog: ${d.crash_auto_restart?"ON":"OFF"} · Scheduled Restart: ${d.scheduled_restart_hours?d.scheduled_restart_hours+"h":"OFF"} · Auto-Backup: ${d.auto_backup_enabled?("Every "+d.auto_backup_interval_hours+"h"):"OFF"}`;
+    }
+    if(!scheduleSynced){
+      scheduleSynced=true;
+      const e1=document.getElementById("bkAutoEn"), e2=document.getElementById("bkAutoHrs"), e3=document.getElementById("wdCrashEn"), e4=document.getElementById("wdSchedHrs");
+      if(e1) e1.value=String(!!d.auto_backup_enabled);
+      if(e2) e2.value=d.auto_backup_interval_hours||6;
+      if(e3) e3.value=String(d.crash_auto_restart!==false);
+      if(e4) e4.value=d.scheduled_restart_hours||0;
+    }
+    const pill=document.getElementById("statusPill");
+    pill.className="pill pill-"+d.state;
+    document.getElementById("statusTxt").textContent=d.state;
+    const tp=document.getElementById("topPill");
+    if(tp){ tp.className="top-pill "+String(d.state||"").toLowerCase(); const tt=document.getElementById("topState"); if(tt) tt.textContent=d.state; }
+    const tpc=document.getElementById("topPlayers"); if(tpc) tpc.textContent=(d.online_players||0)+" / "+(d.max_players||0)+" players";
+    document.getElementById("m-players").textContent=d.online_players+" / "+d.max_players;
+    document.getElementById("m-tps").textContent=Number(d.tps).toFixed(1)+" / "+Number(d.mspt).toFixed(1)+"ms";
+    document.getElementById("m-ram").textContent=d.server_rss_mb+" / "+d.ram_available_mb+" MB";
+    document.getElementById("m-temp").textContent=Number(d.temp_c).toFixed(1)+"°C · "+Number(d.cpu_load||0).toFixed(0)+"%";
+    document.getElementById("m-dist").textContent=d.view_distance+" / "+d.simulation_distance;
+    document.getElementById("m-pre").textContent=d.pregen&&d.pregen.running?(Number(d.pregen.percent).toFixed(0)+"%"):"Idle";
+
+    document.getElementById("addrBox").innerHTML=
+      `<b>Playit.gg:</b> ${escHtml(d.playit_status||"Unknown")}<br>`+
+      `<b>Java LAN:</b> ${escHtml(d.java_lan)} <button class="btn btn-ghost btn-sm" onclick="copyText('${escJs(d.java_lan)}')">Copy</button> &nbsp;|&nbsp; `+
+      `<b>Bedrock LAN:</b> ${escHtml(d.bedrock_lan)} <button class="btn btn-ghost btn-sm" onclick="copyText('${escJs(d.bedrock_lan)}')">Copy</button><br>`+
+      `<b>Playit Java:</b> ${escHtml(d.playit_java||"Pending")} <button class="btn btn-ghost btn-sm" onclick="copyText('${escJs(d.playit_java||"Pending")}')">Copy</button> &nbsp;|&nbsp; `+
+      `<b>Playit Bedrock:</b> ${escHtml(d.playit_bedrock||"Pending")} <button class="btn btn-ghost btn-sm" onclick="copyText('${escJs(d.playit_bedrock||"Pending")}')">Copy</button>`;
+
+    const ow=document.getElementById("owners");
+    if(d.pending_owners&&d.pending_owners.length){
+      ow.classList.remove("hide");
+      ow.innerHTML=d.pending_owners.map(o=>`<b>Owner approval:</b> ${escHtml(o.username)} (${escHtml(o.ip)}) <button class="btn btn-green btn-sm" onclick="postJson('/api/owner',{name:'${escJs(o.username)}',approve:true,ban_ip:false})">Approve</button> <button class="btn btn-red btn-sm" onclick="postJson('/api/owner',{name:'${escJs(o.username)}',approve:false,ban_ip:true})">Deny + Ban IP</button>`).join("<br>");
+    }else ow.classList.add("hide");
+
+    const pre=document.getElementById("logs");
+    const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 60;
+    pre.textContent=(d.logs||[]).join("\n");
+    if(atBottom) pre.scrollTop=pre.scrollHeight;
+
+    lastStatusPlayers=(d.players||[]).map(p=>p.name).filter(Boolean); refreshShopPlayerList(); document.getElementById("ptbody").innerHTML=(d.players||[]).map(p=>{
+      const en=escJs(p.name);
+      return `<tr><td><b>${escHtml(p.name)}</b></td><td>${escHtml(p.edition)}</td><td>${escHtml(p.ip)}</td><td>${p.has_pin?(p.frozen?"Locked":"Set"):"None"}</td><td class="row">
+        <button class="btn btn-purple btn-sm" onclick="postJson('/api/player',{action:'heal',name:'${en}',reason:''})">❤ Heal</button>
+        <button class="btn btn-purple btn-sm" onclick="postJson('/api/player',{action:'feed',name:'${en}',reason:''})">🍗 Feed</button>
+        <select onchange="if(this.value){postJson('/api/player',{action:'gamemode',name:'${en}',reason:this.value});this.value='';}" style="padding:4px 6px;font-size:.76rem">
+          <option value="">Gamemode...</option><option value="survival">Survival</option><option value="creative">Creative</option><option value="adventure">Adventure</option><option value="spectator">Spectator</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" onclick="postJson('/api/player',{action:'op',name:'${en}',reason:''})">OP</button>
+        <button class="btn btn-amber btn-sm" onclick="postJson('/api/player',{action:'kick',name:'${en}',reason:'Kicked'})">Kick</button>
+        <button class="btn btn-red btn-sm" onclick="postJson('/api/player',{action:'ban',name:'${en}',reason:'Banned'})">Ban</button>
+      </td></tr>`;
+    }).join("") || `<tr><td colspan="5" style="color:var(--mut)">No players online.</td></tr>`;
+
+    document.getElementById("bkbody").innerHTML=(d.backups||[]).map(b=>{
+      const eb=escJs(b.name);
+      return `<tr><td>💾 ${escHtml(b.name)}</td><td>${b.size_kb} KB</td><td class="row"><button class="btn btn-amber btn-sm" onclick="if(confirm('Restore ${eb}?'))postJson('/api/backup',{action:'restore',name:'${eb}'})">Restore</button><button class="btn btn-red btn-sm" onclick="if(confirm('Delete ${eb}?'))postJson('/api/backup',{action:'delete',name:'${eb}'})">Delete</button></td></tr>`;
+    }).join("") || `<tr><td colspan="3" style="color:var(--mut)">No backups yet.</td></tr>`;
+
+    document.getElementById("ftbody").innerHTML=(d.features||[]).map(f=>{
+      const ef=escJs(f.id);
+      return `<tr><td><b>${escHtml(f.name)}</b></td><td>${escHtml((f.commands||[]).map(c=>"/"+c).join(", "))}</td><td>${f.enabled?"ON":"OFF"}${f.error_count?" ("+f.error_count+" err)":""}</td><td class="row"><button class="btn btn-sm ${f.enabled?"btn-red":"btn-green"}" onclick="postJson('/api/feature',{action:'${f.enabled?"disable":"enable"}',id:'${ef}',payload:''})">${f.enabled?"Disable":"Enable"}</button><button class="btn btn-ghost btn-sm" onclick="editFile('features/${ef}.json')">Edit JSON</button><button class="btn btn-ghost btn-sm" onclick="postJson('/api/feature',{action:'reload',id:'${ef}',payload:''})">Reload</button></td></tr>`;
+    }).join("") || `<tr><td colspan="4" style="color:var(--mut)">No custom features loaded.</td></tr>`;
+
+    document.getElementById("evHdr").innerHTML=`<b>Master:</b> ${d.events_enabled?"ON":"OFF"} &nbsp;|&nbsp; <b>Auto-Trigger:</b> ${d.events_auto_trigger?"ON":"OFF"}`;
+    document.getElementById("evbody").innerHTML=(d.events||[]).map(e=>{
+      const st=!d.events_enabled?"OFF":(e.active?(e.paused?"PAUSED":"ACTIVE"):"Ready");
+      const ee=escJs(e.id);
+      return `<tr><td>${escHtml(e.name)}</td><td>${escHtml(e.trigger)}</td><td>${st}</td><td class="row"><button class="btn btn-green btn-sm" onclick="postJson('/api/event',{action:'start',id:'${ee}',payload:''})">Start</button><button class="btn btn-red btn-sm" onclick="postJson('/api/event',{action:'stop',id:'${ee}',payload:''})">Stop</button></td></tr>`;
+    }).join("") || `<tr><td colspan="4" style="color:var(--mut)">No events configured.</td></tr>`;
+
+    document.getElementById("plInfo").innerHTML=
+      `<b>Status:</b> ${escHtml(d.playit_status)}<br><b>Java Tunnel:</b> ${escHtml(d.playit_java||"Not linked")}<br><b>Bedrock Tunnel:</b> ${escHtml(d.playit_bedrock||"Not linked")}<br><b>Claim URL:</b> ${d.playit_claim_url?`<a style="color:#6bb9ff" target="_blank" href="${escHtml(d.playit_claim_url)}">${escHtml(d.playit_claim_url)}</a>`:"—"}`;
+  }catch(e){
+    if(/401|Invalid PIN|Unauthorized/i.test(String(e.message||""))){
+      sessionAuthed=false;
+      document.getElementById("authState").textContent="Locked — enter PIN or password";
+      const tp=document.getElementById("topPill"); if(tp){tp.className="top-pill locked"; const tt=document.getElementById("topState"); if(tt) tt.textContent="LOCKED";}
+    } else {
+      document.getElementById("authState").textContent="Auth error: "+e.message;
+    }
+  }
+}
+
+// FULL LOG WITH LEVEL FILTER + CRASH HIGHLIGHTER
+async function loadFullLog(){
+  try{
+    const d=await api("/api/log/full");
+    fullLogRaw=d.content||"";
+    renderFullLog();
+  }catch(e){ toast(e.message,true); }
+}
+function renderFullLog(){
+  const q=document.getElementById("logFilter").value.trim().toLowerCase();
+  const lvl=document.getElementById("logLevel").value;
+  const lines=fullLogRaw.split("\n").filter(l=>{
+    if(q && !l.toLowerCase().includes(q)) return false;
+    const isErr=/\[ERROR\]|panic|exception|failed|crash|fatal/i.test(l);
+    const isWarn=/\[WARN\]|warning/i.test(l);
+    if(lvl==="ERROR") return isErr;
+    if(lvl==="WARN") return isErr || isWarn;
+    if(lvl==="INFO") return /\[INFO\]/i.test(l);
+    return true;
+  });
+  const box=document.getElementById("fullLogBox");
+  box.innerHTML=lines.map(l=>{
+    const cls=/\[ERROR\]|panic|exception|failed|crash|fatal/i.test(l)?"log-err":(/\[WARN\]/i.test(l)?"log-warn":"log-info");
+    return `<span class="${cls}">${escHtml(l)}</span>`;
+  }).join("") || "<span style='color:var(--mut)'>(no matching log lines)</span>";
+  box.scrollTop=box.scrollHeight;
+}
+function downloadFullLog(){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([fullLogRaw],{type:"text/plain"}));
+  a.download="latest.log"; a.click();
+}
+
+// OPTIONS
+async function loadOptions(){
+  initMotdBar();
+  refreshIconPreview();
+  try{
+    const o=await api("/api/options");
+    document.getElementById("motdEditor").value=o.motd||"";
+    document.getElementById("motdPreview").innerHTML=renderMotdHtml(o.motd||"");
+    const boolSel=(k,v)=>`<select data-k="${k}" data-t="bool"><option value="true" ${v?"selected":""}>Enabled (true)</option><option value="false" ${!v?"selected":""}>Disabled (false)</option></select>`;
+    const textIn=(k,v)=>`<input data-k="${k}" data-t="str" value="${escHtml(v??"")}" ${k==="motd"?'oninput="document.getElementById(\'motdEditor\').value=this.value;document.getElementById(\'motdPreview\').innerHTML=renderMotdHtml(this.value)"':''}>`;
+    const numIn=(k,v)=>`<input type="number" data-k="${k}" data-t="int" value="${v}">`;
+    const sel=(k,v,opts)=>`<select data-k="${k}" data-t="str">${opts.map(x=>`<option value="${x}" ${v===x?"selected":""}>${x}</option>`).join("")}</select>`;
+    const fields=[
+      ["Server MOTD", textIn("motd", o.motd)],
+      ["Max Players", numIn("max_players", o.max_players)],
+      ["Gamemode", sel("gamemode", o.gamemode, ["Survival","Creative","Adventure","Spectator"])],
+      ["Difficulty", sel("difficulty", o.difficulty, ["Peaceful","Easy","Normal","Hard"])],
+      ["PvP", boolSel("pvp", o.pvp)],
+      ["Java Online Mode (OFF=Cracked)", boolSel("java_online_mode", o.java_online_mode)],
+      ["Bedrock Online Mode (OFF=Cracked)", boolSel("bedrock_online_mode", o.bedrock_online_mode)],
+      ["Whitelist", boolSel("whitelist", o.whitelist)],
+      ["Enforce Whitelist", boolSel("enforce_whitelist", o.enforce_whitelist)],
+      ["Force Gamemode", boolSel("force_gamemode", o.force_gamemode)],
+      ["Hardcore", boolSel("hardcore", o.hardcore)],
+      ["Allow Nether", boolSel("allow_nether", o.allow_nether)],
+      ["Allow End", boolSel("allow_end", o.allow_end)],
+      ["Spawn Protection Radius", numIn("spawn_protection", o.spawn_protection)],
+      ["View Distance", numIn("view_distance", o.view_distance)],
+      ["Simulation Distance", numIn("simulation_distance", o.simulation_distance)],
+      ["Mob Cap Per Player", numIn("mob_cap_per_player", o.mob_cap_per_player)],
+      ["Performance Mode", sel("perf_mode", o.perf_mode, ["fixed","auto"])],
+      ["Entity Activation Range (EAR)", boolSel("ear_enabled", o.ear_enabled)],
+      ["Anti-Xray", boolSel("anti_xray", o.anti_xray)],
+      ["Random Spawn", boolSel("random_spawn", o.random_spawn)],
+      ["Java Multi-Version", boolSel("multiversion", o.multiversion)],
+      ["SMP /spawn Command", boolSel("smp_spawn", o.smp_spawn)],
+      ["SMP /sethome & /home", boolSel("smp_home", o.smp_home)],
+      ["SMP /tpa & /tpaccept", boolSel("smp_tpa", o.smp_tpa)],
+      ["SMP /claim Protection", boolSel("smp_claim", o.smp_claim)],
+      ["Resource Pack Enabled (Java)", boolSel("resource_pack_enabled", o.resource_pack_enabled)],
+      ["Resource Pack URL (.zip)", textIn("resource_pack_url", o.resource_pack_url)],
+      ["Resource Pack SHA-1 (40 hex)", textIn("resource_pack_sha1", o.resource_pack_sha1)],
+      ["Force Resource Pack", boolSel("resource_pack_force", o.resource_pack_force)],
+      ["Resource Pack Prompt", textIn("resource_pack_prompt", o.resource_pack_prompt)],
+      ["Auto-Backup Enabled", boolSel("auto_backup_enabled", o.auto_backup_enabled)],
+      ["Auto-Backup Interval (Hours)", numIn("auto_backup_interval_hours", o.auto_backup_interval_hours)],
+      ["Crash Auto-Restart Watchdog", boolSel("crash_auto_restart", o.crash_auto_restart)],
+      ["Scheduled Restart (Hours, 0=OFF)", numIn("scheduled_restart_hours", o.scheduled_restart_hours)],
+      ["Auto-Sleep When Idle", boolSel("auto_sleep_enabled", o.auto_sleep_enabled)],
+      ["Auto-Sleep Idle Minutes", numIn("auto_sleep_idle_minutes", o.auto_sleep_idle_minutes)],
+      ["World Folder Name", textIn("world_name", o.world_name)],
+      ["World Seed", textIn("world_seed", o.world_seed)]
+    ];
+    document.getElementById("optGrid").innerHTML=fields.map(([l,c])=>`<div class="opt-box"><label>${l}</label>${c}</div>`).join("");
+  }catch(e){ toast(e.message,true); }
+}
+async function saveOptions(andRestart){
+  const payload={};
+  document.querySelectorAll("[data-k]").forEach(el=>{
+    const t=el.dataset.t;
+    payload[el.dataset.k] = t==="bool" ? (el.value==="true") : t==="int" ? parseInt(el.value||"0",10) : el.value;
+  });
+  try{
+    const r=await api("/api/options",{method:"POST",body:JSON.stringify(payload)});
+    toast(r.message||"Options saved!");
+    if(andRestart) post("/api/restart");
+  }catch(e){ toast(e.message,true); }
+}
+
+// GAMERULES (LIVE VIA MSMP)
+async function loadGamerules(){
+  try{
+    const d=await api("/api/gamerules");
+    const notice=document.getElementById("grNotice");
+    if(!d.online){
+      notice.classList.remove("hide");
+      notice.textContent=d.error||"Start the server to edit live gamerules.";
+      gamerulesCache=[];
+    }else{
+      notice.classList.add("hide");
+      gamerulesCache=(d.gamerules||[]).sort((a,b)=>a.key.localeCompare(b.key));
+    }
+    renderGamerules();
+  }catch(e){ toast(e.message,true); }
+}
+function renderGamerules(){
+  const q=document.getElementById("grSearch").value.trim().toLowerCase();
+  const list=gamerulesCache.filter(g=>!q || g.key.toLowerCase().includes(q));
+  const box=document.getElementById("grGrid");
+  if(!list.length){
+    box.innerHTML=`<div class="card" style="grid-column:1/-1;color:var(--mut)">No gamerules loaded. Make sure the server is RUNNING and click Refresh.</div>`;
+    return;
+  }
+  box.innerHTML=list.map(g=>{
+    const ek=escJs(g.key);
+    if(g.type==="boolean"){
+      return `<div class="gr-item">
+        <div><div class="gr-key">${escHtml(g.key)}</div><div class="gr-meta">boolean</div></div>
+        <label class="switch"><input type="checkbox" ${g.value?"checked":""} onchange="setGamerule('${ek}','boolean',this.checked)"><span class="slider"></span></label>
+      </div>`;
+    }
+    const id="gr_"+g.key.replace(/[^a-zA-Z0-9_]/g,"_");
+    return `<div class="gr-item">
+      <div><div class="gr-key">${escHtml(g.key)}</div><div class="gr-meta">integer</div></div>
+      <div class="row" style="gap:6px;flex-wrap:nowrap">
+        <input id="${id}" type="number" value="${g.value}" style="width:86px;padding:6px 8px">
+        <button class="btn btn-sm" onclick="setGamerule('${ek}','integer',parseInt(document.getElementById('${id}').value||'0',10))">Set</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+async function setGamerule(key, type, value){
+  try{
+    await api("/api/gamerules",{method:"POST",body:JSON.stringify({key,type,value})});
+    const item=gamerulesCache.find(g=>g.key===key);
+    if(item) item.value=value;
+    toast(`Gamerule ${key} = ${value}`);
+  }catch(e){
+    toast(e.message,true);
+    loadGamerules();
+  }
+}
+
+// PLAYER LISTS (WHITELIST, OPS, BANS, IP BANS)
+async function loadLists(){
+  try{
+    const d=await api("/api/lists");
+    const wl=d.whitelist||[], ops=d.ops||[], bans=d.bans||[], ips=d.ip_bans||[];
+    document.getElementById("cnt-wl").textContent=wl.length;
+    document.getElementById("cnt-ops").textContent=ops.length;
+    document.getElementById("cnt-bans").textContent=bans.length;
+    document.getElementById("cnt-ipbans").textContent=ips.length;
+
+    document.getElementById("tb-wl").innerHTML=wl.map(x=>`<tr><td><b>${escHtml(x.name)}</b></td><td style="font-family:var(--mono);font-size:.78rem;color:var(--mut)">${escHtml(x.uuid)}</td><td><button class="btn btn-red btn-sm" onclick="listAction('whitelist','remove','${escJs(x.name)}')">Remove</button></td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--mut)">Whitelist is empty.</td></tr>`;
+    document.getElementById("tb-ops").innerHTML=ops.map(x=>`<tr><td><b>${escHtml(x.name)}</b></td><td>Level ${x.level||4}</td><td style="font-family:var(--mono);font-size:.78rem;color:var(--mut)">${escHtml(x.uuid)}</td><td><button class="btn btn-red btn-sm" onclick="listAction('ops','remove','${escJs(x.name)}')">De-OP</button></td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--mut)">No operators configured.</td></tr>`;
+    document.getElementById("tb-bans").innerHTML=bans.map(x=>`<tr><td><b>${escHtml(x.name)}</b></td><td>${escHtml(x.reason||"—")}</td><td>${escHtml(x.source||"—")}</td><td><button class="btn btn-green btn-sm" onclick="listAction('bans','remove','${escJs(x.name)}')">Unban</button></td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--mut)">No banned players.</td></tr>`;
+    document.getElementById("tb-ipbans").innerHTML=ips.map(x=>`<tr><td><b>${escHtml(x.ip)}</b></td><td>${escHtml(x.reason||"—")}</td><td>${escHtml(x.source||"—")}</td><td><button class="btn btn-green btn-sm" onclick="listAction('ip_bans','remove','${escJs(x.ip)}')">Unban IP</button></td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--mut)">No banned IPs.</td></tr>`;
+  }catch(e){ toast(e.message,true); }
+}
+async function listAction(list, action, target, reason=""){
+  target=(target||"").trim();
+  if(!target) return toast("Enter a name or IP",true);
+  try{
+    const r=await api("/api/lists",{method:"POST",body:JSON.stringify({list,action,target,reason})});
+    toast(r.message||"Updated");
+    ["add-wl","add-ops","add-ban-name","add-ban-reason","add-ipban-ip","add-ipban-reason"].forEach(id=>{const el=document.getElementById(id); if(el) el.value="";});
+    loadLists();
+  }catch(e){ toast(e.message,true); }
+}
+
+// FILE MANAGER & LIVE EDITOR
+async function loadFiles(path){
+  curPath=path||"";
+  document.getElementById("fBread").textContent="/"+curPath;
+  try{
+    const d=await api("/api/files?path="+encodeURIComponent(curPath));
+    let html="";
+    if(curPath){
+      const up=curPath.split("/").slice(0,-1).join("/");
+      html+=`<tr><td colspan="4"><a class="flink" onclick="loadFiles('${escJs(up)}')">⬅ .. (Parent Directory)</a></td></tr>`;
+    }
+    for(const it of d.items){
+      const full=curPath?(curPath+"/"+it.name):it.name;
+      const esc=escJs(full);
+      if(it.is_dir){
+        html+=`<tr><td><a class="flink" onclick="loadFiles('${esc}')">📁 ${escHtml(it.name)}</a></td><td>—</td><td>${escHtml(it.modified)}</td><td class="row"><button class="btn btn-ghost btn-sm" onclick="renameItem('${esc}')">Rename</button><button class="btn btn-red btn-sm" onclick="delItem('${esc}')">Delete</button></td></tr>`;
+      }else{
+        html+=`<tr><td><a class="flink" onclick="editFile('${esc}')">📄 ${escHtml(it.name)}</a></td><td>${fmtSize(it.size)}</td><td>${escHtml(it.modified)}</td><td class="row"><button class="btn btn-sm" onclick="editFile('${esc}')">Edit</button><a class="btn btn-ghost btn-sm" style="text-decoration:none" href="/api/file/download?path=${encodeURIComponent(full)}&pin=${encodeURIComponent(pin())}">⬇</a><button class="btn btn-ghost btn-sm" onclick="renameItem('${esc}')">Rename</button><button class="btn btn-red btn-sm" onclick="delItem('${esc}')">Delete</button></td></tr>`;
+      }
+    }
+    document.getElementById("fBody").innerHTML=html||`<tr><td colspan="4" style="color:var(--mut)">Empty directory.</td></tr>`;
+  }catch(e){ toast(e.message,true); }
+}
+async function editFile(p){
+  try{
+    const d=await api("/api/file/read?path="+encodeURIComponent(p));
+    edPath=p;
+    document.getElementById("edTitle").textContent="/"+p;
+    document.getElementById("edHint").textContent=(p==="pumpkin.toml"||p==="pumpkinpocket.json")?"Custom edits are preserved across restarts • Ctrl+S to save":"Ctrl+S to save";
+    document.getElementById("edArea").value=d.content;
+    document.getElementById("edModal").classList.add("open");
+  }catch(e){ toast(e.message,true); }
+}
+async function saveFile(andRestart=false){
+  try{
+    await api("/api/file/write",{method:"POST",body:JSON.stringify({path:edPath,content:document.getElementById("edArea").value})});
+    toast(andRestart?("Saved /"+edPath+" — restarting..."):("Saved /"+edPath));
+    closeEd();
+    if(document.getElementById("tab-files").classList.contains("active")) loadFiles(curPath);
+    if(andRestart) post("/api/restart");
+  }catch(e){ toast(e.message,true); }
+}
+function closeEd(){ document.getElementById("edModal").classList.remove("open"); }
+async function createItem(kind){
+  const name=prompt("New "+kind+" name:"); if(!name) return;
+  const full=curPath?(curPath+"/"+name):name;
+  try{ await api("/api/file/create",{method:"POST",body:JSON.stringify({path:full,kind})}); toast("Created "+name); loadFiles(curPath); }
+  catch(e){ toast(e.message,true); }
+}
+async function renameItem(from){
+  const to=prompt("Rename to (relative path):", from); if(!to||to===from) return;
+  try{ await api("/api/file/rename",{method:"POST",body:JSON.stringify({from,to})}); toast("Renamed"); loadFiles(curPath); }
+  catch(e){ toast(e.message,true); }
+}
+async function delItem(p){
+  if(!confirm("Delete /"+p+" permanently?")) return;
+  try{ await api("/api/file/delete",{method:"POST",body:JSON.stringify({path:p})}); toast("Deleted"); loadFiles(curPath); }
+  catch(e){ toast(e.message,true); }
+}
+function uploadFile(input){
+  const f=input.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=async()=>{
+    const b64=r.result.split(",")[1];
+    const full=curPath?(curPath+"/"+f.name):f.name;
+    try{ await api("/api/file/upload",{method:"POST",body:JSON.stringify({path:full,data_b64:b64})}); toast("Uploaded "+f.name); loadFiles(curPath); }
+    catch(e){ toast(e.message,true); }
+    input.value="";
+  };
+  r.readAsDataURL(f);
+}
+
+// WORLDS
+async function loadWorlds(){
+  try{
+    const d=await api("/api/worlds");
+    const box=document.getElementById("worldsBox");
+    box.innerHTML=(d.worlds||[]).map(w=>{
+      const ew=escJs(w.name);
+      return `<div class="row between" style="padding:11px 0;border-bottom:1px solid var(--line)">
+        <div><b>🌍 ${escHtml(w.name)}</b> <span style="color:var(--mut);margin-left:10px">${w.size_mb} MB</span></div>
+        <div class="row">
+          <a class="btn btn-sm" style="text-decoration:none" href="/api/world/download?name=${encodeURIComponent(w.name)}&pin=${encodeURIComponent(pin())}">⬇ Download ZIP</a>
+          <button class="btn btn-red btn-sm" onclick="delWorld('${ew}')">Reset / Delete</button>
+        </div>
+      </div>`;
+    }).join("") || `<p style="color:var(--mut)">No world folders found.</p>`;
+  }catch(e){ toast(e.message,true); }
+}
+async function delWorld(name){
+  if(!confirm("Delete world '"+name+"'? Server must be STOPPED first!")) return;
+  try{ await api("/api/world/delete",{method:"POST",body:JSON.stringify({name})}); toast("Deleted world "+name); loadWorlds(); }
+  catch(e){ toast(e.message,true); }
+}
+function uploadWorldZip(input){
+  const f=input.files[0]; if(!f) return;
+  const name=(document.getElementById("upWorldName").value||"world").trim();
+  if(!confirm(`Replace world '${name}' with ${f.name}? Server must be STOPPED.`)){ input.value=""; return; }
+  const r=new FileReader();
+  r.onload=async()=>{
+    try{
+      toast("Uploading world ZIP...");
+      await api("/api/world/upload",{method:"POST",body:JSON.stringify({name,data_b64:r.result.split(",")[1]})});
+      toast("Uploaded world '"+name+"'!");
+      loadWorlds();
+    }catch(e){ toast(e.message,true); }
+    input.value="";
+  };
+  r.readAsDataURL(f);
+}
+async function generateWorld(){
+  const name=(document.getElementById("genName").value||"world").trim();
+  if(!confirm(`Reset '${name}' and generate a brand new world? Make sure the server is STOPPED first!`)) return;
+  try{
+    const r=await api("/api/world/generate",{method:"POST",body:JSON.stringify({
+      name,
+      seed:document.getElementById("genSeed").value.trim(),
+      difficulty:document.getElementById("genDiff").value,
+      gamemode:document.getElementById("genMode").value,
+      hardcore:document.getElementById("genHardcore").checked,
+      reset_existing:true
+    })});
+    toast(r.message||"World prepared!");
+    loadWorlds();
+  }catch(e){ toast(e.message,true); }
+}
+
+// DATAPACKS & PLUGINS
+async function loadPacks(){
+  try{
+    const dp=await api("/api/datapacks");
+    document.getElementById("dpWorld").textContent=dp.world||"world";
+    document.getElementById("dpBody").innerHTML=(dp.datapacks||[]).map(p=>{
+      const ep=escJs(p.name);
+      return `<tr><td><b>${p.is_dir?"📁":"📦"} ${escHtml(p.name)}</b></td><td>${p.valid?'<span class="badge badge-ok">pack.mcmeta OK</span>':'<span class="badge badge-warn">Check pack</span>'}</td><td>${fmtSize(p.size)}</td><td>${escHtml(p.modified)}</td><td><button class="btn btn-red btn-sm" onclick="delDatapack('${ep}')">Delete</button></td></tr>`;
+    }).join("") || `<tr><td colspan="5" style="color:var(--mut)">No datapacks installed in world/datapacks/ yet.</td></tr>`;
+
+    const pl=await api("/api/plugins");
+    document.getElementById("plugBody").innerHTML=(pl.plugins||[]).map(p=>{
+      const ep=escJs(p.name);
+      return `<tr><td><b>🔌 ${escHtml(p.name)}</b></td><td>${fmtSize(p.size)}</td><td>${escHtml(p.modified)}</td><td><button class="btn btn-red btn-sm" onclick="delPlugin('${ep}')">Delete</button></td></tr>`;
+    }).join("") || `<tr><td colspan="4" style="color:var(--mut)">No native plugins in plugins/ (Rhai scripts live in Features tab).</td></tr>`;
+  }catch(e){ toast(e.message,true); }
+}
+function uploadDatapack(input){
+  const f=input.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=async()=>{
+    try{
+      toast("Uploading & extracting datapack...");
+      const res=await api("/api/datapacks/upload",{method:"POST",body:JSON.stringify({name:f.name,unzip:true,data_b64:r.result.split(",")[1]})});
+      toast("Installed datapack '"+res.name+"'"+(res.reloaded?" & reloaded!":""));
+      loadPacks();
+    }catch(e){ toast(e.message,true); }
+    input.value="";
+  };
+  r.readAsDataURL(f);
+}
+async function delDatapack(name){
+  if(!confirm("Delete datapack '"+name+"'?")) return;
+  try{ await api("/api/datapacks/delete",{method:"POST",body:JSON.stringify({name})}); toast("Deleted "+name); loadPacks(); }
+  catch(e){ toast(e.message,true); }
+}
+async function reloadDatapacks(){
+  try{ const r=await api("/api/datapacks/reload",{method:"POST",body:"{}"}); toast(r.message||"Reloaded!"); }
+  catch(e){ toast(e.message,true); }
+}
+function uploadPlugin(input){
+  const f=input.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=async()=>{
+    try{
+      const res=await api("/api/plugins/upload",{method:"POST",body:JSON.stringify({name:f.name,data_b64:r.result.split(",")[1]})});
+      toast(res.kind==="feature"?"Uploaded Rhai feature '"+res.name+"' & reloaded!":"Uploaded plugin '"+res.name+"' (restart to load)");
+      loadPacks(); refresh();
+    }catch(e){ toast(e.message,true); }
+    input.value="";
+  };
+  r.readAsDataURL(f);
+}
+async function delPlugin(name){
+  if(!confirm("Delete plugin '"+name+"'?")) return;
+  try{ await api("/api/plugins/delete",{method:"POST",body:JSON.stringify({name})}); toast("Deleted "+name); loadPacks(); }
+  catch(e){ toast(e.message,true); }
+}
+
+// AUTO-BACKUP & WATCHDOG SCHEDULE
+async function saveBackupWatchdog(){
+  const payload={
+    auto_backup_enabled: document.getElementById("bkAutoEn").value==="true",
+    auto_backup_interval_hours: parseInt(document.getElementById("bkAutoHrs").value||"6",10),
+    crash_auto_restart: document.getElementById("wdCrashEn").value==="true",
+    scheduled_restart_hours: parseInt(document.getElementById("wdSchedHrs").value||"0",10)
+  };
+  try{
+    await api("/api/options",{method:"POST",body:JSON.stringify(payload)});
+    scheduleSynced=false;
+    toast("Saved Auto-Backup & Watchdog schedule!");
+    refresh();
+  }catch(e){ toast(e.message,true); }
+}
+
+// STAFF ACCESS PINS (OWNER ONLY)
+async function loadStaff(){
+  try{
+    const d=await api("/api/staff");
+    const list=d.staff||[];
+    document.getElementById("stBody").innerHTML=list.map(s=>{
+      const id=escJs(s.id);
+      const badges=(s.tabs||[]).map(t=>`<span class="badge badge-ok" style="margin:2px">${escHtml(t)}</span>`).join(" ");
+      return `<tr><td><b>${escHtml(s.name)}</b></td><td>${badges||"—"}</td><td style="color:var(--mut);font-size:.8rem">${escHtml(s.created_at||"")}</td><td><button class="btn btn-red btn-sm" onclick="delStaff('${id}','${escJs(s.name)}')">Revoke PIN</button></td></tr>`;
+    }).join("") || `<tr><td colspan="4" style="color:var(--mut)">No staff PINs created yet.</td></tr>`;
+  }catch(e){
+    document.getElementById("stBody").innerHTML=`<tr><td colspan="4" style="color:var(--amber)">${escHtml(e.message)}</td></tr>`;
+  }
+}
+async function addStaff(){
+  const name=document.getElementById("stName").value.trim();
+  const staffPin=document.getElementById("stPin").value.trim();
+  const tabs=[...document.querySelectorAll("#stTabChecks input:checked")].map(el=>el.value);
+  if(!name || staffPin.length<4) return toast("Enter staff name & PIN (min 4 chars)",true);
+  try{
+    const r=await api("/api/staff",{method:"POST",body:JSON.stringify({action:"add",name,pin:staffPin,tabs})});
+    toast(r.message||"Staff PIN created!");
+    document.getElementById("stName").value="";
+    document.getElementById("stPin").value="";
+    loadStaff();
+  }catch(e){ toast(e.message,true); }
+}
+async function delStaff(id, name){
+  if(!confirm("Revoke staff PIN for '"+name+"'?")) return;
+  try{
+    await api("/api/staff",{method:"POST",body:JSON.stringify({action:"delete",id})});
+    toast("Revoked "+name);
+    loadStaff();
+  }catch(e){ toast(e.message,true); }
+}
+
+// SHOP & ECONOMY
+let shopData={catalog:[],balances:{},logs:[]};
+let lastStatusPlayers=[];
+const MC_ITEMS=["acacia_boat","acacia_button","acacia_door","acacia_fence","acacia_fence_gate","acacia_leaves","acacia_log","acacia_planks","acacia_pressure_plate","acacia_sapling","acacia_sign","acacia_slab","acacia_stairs","acacia_trapdoor","acacia_wood","activator_rail","amethyst_block","amethyst_cluster","amethyst_shard","ancient_debris","andesite","andesite_slab","andesite_stairs","andesite_wall","anvil","arrow","bamboo","bamboo_block","bamboo_button","bamboo_door","bamboo_fence","bamboo_fence_gate","bamboo_hanging_sign","bamboo_planks","bamboo_pressure_plate","bamboo_sign","bamboo_slab","bamboo_stairs","bamboo_trapdoor","barrel","barrier","basalt","beacon","beacon","bedrock","beef","beetroot","beetroot_soup","beetroot_seeds","bell","birch_boat","birch_button","birch_door","birch_fence","birch_fence_gate","birch_leaves","birch_log","birch_planks","birch_pressure_plate","birch_sapling","birch_sign","birch_slab","birch_stairs","birch_trapdoor","birch_wood","blackstone","blackstone_slab","blackstone_stairs","blackstone_wall","blast_furnace","blaze_powder","blaze_rod","bone","bone_block","bone_meal","book","bookshelf","bow","bowl","bread","brewing_stand","bricks","brick_slab","brick_stairs","brick_wall","brown_mushroom","bucket","budding_amethyst","bundle","cake","calcite","campfire","candle","carrot","carrot_on_a_stick","carrots","cartography_table","carved_pumpkin","cauldron","chain","chainmail_boots","chainmail_chestplate","chainmail_helmet","chainmail_leggings","charcoal","cherry_boat","cherry_button","cherry_door","cherry_fence","cherry_fence_gate","cherry_leaves","cherry_log","cherry_planks","cherry_pressure_plate","cherry_sapling","cherry_sign","cherry_slab","cherry_stairs","cherry_trapdoor","cherry_wood","chest","chicken","chorus_fruit","chorus_flower","clay","clay_ball","clock","coal","coal_block","coal_ore","coarse_dirt","cobbled_deepslate","cobblestone","cobblestone_slab","cobblestone_stairs","cobblestone_wall","cobweb","cocoa_beans","cod","compass","composter","cooked_beef","cooked_chicken","cooked_cod","cooked_mutton","cooked_porkchop","cooked_rabbit","cooked_salmon","cookie","copper_block","copper_ingot","copper_ore","coral_block","crafting_table","chorus_plant","creeper_banner_pattern","crimson_button","crimson_door","crimson_fence","crimson_fence_gate","crimson_fungus","crimson_hyphae","crimson_nylium","crimson_planks","crimson_pressure_plate","crimson_roots","crimson_sign","crimson_slab","crimson_stairs","crimson_stem","crimson_trapdoor","crossbow","crying_obsidian","cut_copper","cut_copper_slab","cut_copper_stairs","cut_red_sandstone","cut_sandstone","dark_oak_boat","dark_oak_button","dark_oak_door","dark_oak_fence","dark_oak_fence_gate","dark_oak_leaves","dark_oak_log","dark_oak_planks","dark_oak_pressure_plate","dark_oak_sapling","dark_oak_sign","dark_oak_slab","dark_oak_stairs","dark_oak_trapdoor","dark_oak_wood","dark_prismarine","dark_prismarine_slab","dark_prismarine_stairs","daylight_detector","dead_bush","dead_tube_coral","debug_stick","deepslate","deepslate_bricks","deepslate_coal_ore","deepslate_copper_ore","deepslate_diamond_ore","deepslate_emerald_ore","deepslate_gold_ore","deepslate_iron_ore","deepslate_lapis_ore","deepslate_redstone_ore","deepslate_tiles","deepslate_tile_slab","deepslate_tile_stairs","deepslate_tile_wall","detector_rail","diamond","diamond_axe","diamond_block","diamond_boots","diamond_chestplate","diamond_helmet","diamond_hoe","diamond_horse_armor","diamond_leggings","diamond_ore","diamond_pickaxe","diamond_shovel","diamond_sword","diorite","diorite_slab","diorite_stairs","diorite_wall","dirt","dispenser","diorite","dragon_breath","dragon_egg","dragon_head","dried_kelp","dried_kelp_block","dripstone_block","dropper","echo_shard","egg","elder_guardian_spawn_egg","elytra","emerald","emerald_block","emerald_ore","enchanted_book","enchanted_golden_apple","ender_chest","ender_eye","ender_pearl","end_portal_frame","end_rod","end_stone","end_stone_bricks","experience_bottle","eye_of_ender","feather","fence_gate","fermented_spider_eye","fern","filled_map","fire_charge","firework_rocket","firework_star","fishing_rod","fletching_table","flint","flint_and_steel","flower_pot","ghast_tear","glass","glass_bottle","glass_pane","glistering_melon_slice","glowstone","glow_berries","glow_ink_sac","glow_item_frame","glowstone_dust","goat_horn","gold_block","golden_apple","golden_axe","golden_boots","golden_carrot","golden_chestplate","golden_helmet","golden_hoe","golden_horse_armor","golden_leggings","golden_pickaxe","golden_shovel","golden_sword","gold_ingot","gold_nugget","gold_ore","granite","granite_slab","granite_stairs","granite_wall","grass_block","gravel","grindstone","gunpowder","hay_block","heart_of_the_sea","heavy_weighted_pressure_plate","honey_block","honey_bottle","honeycomb","hopper","horse_armor","ice","ink_sac","iron_axe","iron_bars","iron_block","iron_boots","iron_chestplate","iron_door","iron_helmet","iron_hoe","iron_horse_armor","iron_ingot","iron_leggings","iron_nugget","iron_ore","iron_pickaxe","iron_shovel","iron_sword","item_frame","jigsaw","jukebox","jungle_boat","jungle_button","jungle_door","jungle_fence","jungle_fence_gate","jungle_leaves","jungle_log","jungle_planks","jungle_pressure_plate","jungle_sapling","jungle_sign","jungle_slab","jungle_stairs","jungle_trapdoor","jungle_wood","kelp","ladder","lantern","lapis_ore","lapis_lazuli","large_amethyst_bud","lava_bucket","lead","leather","leather_boots","leather_chestplate","leather_helmet","leather_leggings","leather_horse_armor","lectern","lever","light_weighted_pressure_plate","lil_pad","lingering_potion","loom","magma_block","magma_cream","magma_cube_spawn_egg","mangrove_boat","mangrove_button","mangrove_door","mangrove_fence","mangrove_fence_gate","mangrove_leaves","mangrove_log","mangrove_planks","mangrove_pressure_plate","mangrove_propagule","mangrove_roots","mangrove_sign","mangrove_slab","mangrove_stairs","mangrove_trapdoor","mangrove_wood","map","medium_amethyst_bud","melon","melon_block","melon_seeds","melon_slice","milk_bucket","minecart","moss_block","moss_carpet","mossy_cobblestone","mossy_cobblestone_slab","mossy_cobblestone_stairs","mossy_cobblestone_wall","mushroom_stem","mushroom_stew","music_disc_13","music_disc_11","music_disc_blocks","music_disc_cat","music_disc_chirp","music_disc_far","music_disc_mall","music_disc_mellohi","music_disc_pigstep","music_disc_stal","music_disc_strad","music_disc_wait","music_disc_ward","mutton","mycelium","nether_brick","nether_bricks","nether_brick_fence","nether_brick_slab","nether_brick_stairs","nether_brick_wall","nether_gold_ore","netherite_axe","netherite_block","netherite_boots","netherite_chestplate","netherite_helmet","netherite_hoe","netherite_ingot","netherite_leggings","netherite_pickaxe","netherite_scrap","netherite_shovel","netherite_sword","nether_quartz_ore","nether_sprouts","nether_wart","nether_wart_block","oak_boat","oak_button","oak_door","oak_fence","oak_fence_gate","oak_leaves","oak_log","oak_planks","oak_pressure_plate","oak_sapling","oak_sign","oak_slab","oak_stairs","oak_trapdoor","oak_wood","obsidian","ocelot_spawn_egg","ochre_froglight","packed_ice","painting","paper","pearlescent_froglight","phantom_membrane","piglin_banner_pattern","piglin_head","piglin_spawn_egg","pig_spawn_egg","pillager_spawn_egg","pink_petals","piston","pitcher_pod","player_head","poisonous_potato","polar_bear_spawn_egg","polished_andesite","polished_andesite_slab","polished_andesite_stairs","polished_blackstone","polished_blackstone_bricks","polished_blackstone_brick_slab","polished_blackstone_brick_stairs","polished_blackstone_brick_wall","polished_blackstone_button","polished_blackstone_pressure_plate","polished_blackstone_slab","polished_blackstone_stairs","polished_blackstone_wall","polished_deepslate","polished_diorite","polished_diorite_slab","polished_diorite_stairs","polished_diorite_wall","polished_granite","polished_granite_slab","polished_granite_stairs","polished_granite_wall","polished_tuff","polished_tuff_slab","polished_tuff_stairs","polished_tuff_wall","popped_chorus_fruit","porkchop","potato","baked_potato","potatoes","power_rail","powered_rail","prismarine","prismarine_bricks","prismarine_crystals","prismarine_slab","prismarine_stairs","prismarine_wall","prismarine_shard","pufferfish","pufferfish_bucket","pumpkin","pumpkin_pie","pumpkin_seeds","purple_dye","purpur_block","purpur_pillar","purpur_slab","purpur_stairs","quartz_block","quartz_bricks","quartz_pillar","quartz_slab","quartz_stairs","rabbit","rabbit_foot","rabbit_hide","rabbit_stew","rail","raw_copper","raw_gold","raw_iron","redstone","redstone_block","redstone_lamp","redstone_ore","redstone_torch","red_mushroom","red_nether_bricks","red_sand","red_sandstone","red_sandstone_slab","red_sandstone_stairs","red_sandstone_wall","redstone_comparator","redstone_dust","redstone_repeater","repeater","respawn_anchor","rib_armor_trim_smithing_template","rotten_flesh","saddle","salmon","sand","sandstone","sandstone_slab","sandstone_stairs","sandstone_wall","scaffolding","sculk","sculk_catalyst","sculk_sensor","sculk_shrieker","sculk_vein","sea_lantern","sea_pickle","seagrass","shears","shield","shroomlight","shulker_box","shulker_shell","silverfish_spawn_egg","skeleton_skull","skeleton_spawn_egg","slime_ball","slime_block","slime_spawn_egg","small_amethyst_bud","small_dripleaf","smoother_stone","smoker","smooth_basalt","smooth_quartz","smooth_quartz_slab","smooth_quartz_stairs","smooth_red_sandstone","smooth_red_sandstone_slab","smooth_red_sandstone_stairs","smooth_red_sandstone_wall","smooth_sandstone","smooth_sandstone_slab","smooth_sandstone_stairs","smooth_sandstone_wall","smooth_stone","smooth_stone_slab","smooth_stone_stairs","sniffer_egg","snow","snowball","snow_block","soul_lantern","soul_sand","soul_soil","soul_torch","spawner","spectral_arrow","spider_eye","sponge","spore_blossom","spruce_boat","spruce_button","spruce_door","spruce_fence","spruce_fence_gate","spruce_leaves","spruce_log","spruce_planks","spruce_pressure_plate","spruce_sapling","spruce_sign","spruce_slab","spruce_stairs","spruce_trapdoor","spruce_wood","spyglass","stick","sticky_piston","stone","stone_axe","stone_bricks","stone_brick_slab","stone_brick_stairs","stone_brick_wall","stonecutter","stone_hoe","stone_pickaxe","stone_pressure_plate","stone_shovel","stone_slab","stone_stairs","stone_sword","string","stripped_acacia_log","stripped_acacia_wood","stripped_bamboo_block","stripped_birch_log","stripped_birch_wood","stripped_cherry_log","stripped_cherry_wood","stripped_crimson_hyphae","stripped_crimson_stem","stripped_dark_oak_log","stripped_dark_oak_wood","stripped_jungle_log","stripped_jungle_wood","stripped_mangrove_log","stripped_mangrove_wood","stripped_oak_log","stripped_oak_wood","stripped_spruce_log","stripped_spruce_wood","stripped_warped_hyphae","stripped_warped_stem","sugar","sugar_cane","suspicious_stew","sweet_berries","tall_grass","target","tinted_glass","tipped_arrow","tnt","torch","totem_of_undying","trader_llama_spawn_egg","trapped_chest","trident","tripwire_hook","tropical_fish","tropical_fish_bucket","tube_coral","tube_coral_block","tube_coral_fan","tuff","tuff_bricks","tuff_brick_slab","tuff_brick_stairs","tuff_brick_wall","turtle_egg","turtle_helmet","turtle_scute","twisting_vines","vex_spawn_egg","villager_spawn_egg","vindicator_spawn_egg","vine","wandering_trader_spawn_egg","warped_button","warped_door","warped_fence","warped_fence_gate","warped_fungus","warped_hyphae","warped_nylium","warped_planks","warped_pressure_plate","warped_roots","warped_sign","warped_slab","warped_stairs","warped_stem","warped_trapdoor","warped_wart_block","water_bucket","waxed_copper_block","waxed_cut_copper","waxed_cut_copper_slab","waxed_cut_copper_stairs","waxed_exposed_copper","waxed_exposed_cut_copper","waxed_exposed_cut_copper_slab","waxed_exposed_cut_copper_stairs","waxed_oxidized_copper","waxed_oxidized_cut_copper","waxed_oxidized_cut_copper_slab","waxed_oxidized_cut_copper_stairs","waxed_weathered_copper","waxed_weathered_cut_copper","waxed_weathered_cut_copper_slab","waxed_weathered_cut_copper_stairs","wheat","wheat_seeds","white_bed","white_banner","white_candle","white_carpet","white_concrete","white_concrete_powder","white_glazed_terracotta","white_shulker_box","white_stained_glass","white_stained_glass_pane","white_terracotta","white_wool","witch_spawn_egg","wither_rose","wither_skeleton_skull","wither_skeleton_spawn_egg","wolf_armor","wolf_spawn_egg","wooden_axe","wooden_hoe","wooden_pickaxe","wooden_shovel","wooden_sword","writable_book","written_book","yellow_bed","yellow_banner","yellow_candle","yellow_carpet","yellow_concrete","yellow_concrete_powder","yellow_glazed_terracotta","yellow_shulker_box","yellow_stained_glass","yellow_stained_glass_pane","yellow_terracotta","yellow_wool","zombie_head","zombie_spawn_egg","zombified_piglin_spawn_egg"];
+const MC_ITEM_SET=[...new Set(MC_ITEMS)].sort();
+function mcTitle(k){return k.split("_").map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(" ");}
+function filterShopPicker(){
+  const q=(document.getElementById("shopPickSearch").value||"").trim().toLowerCase();
+  const sel=document.getElementById("shopPick");
+  const list=MC_ITEM_SET.filter(k=>k.includes(q)).slice(0,60);
+  sel.innerHTML=list.map(k=>`<option value="${escHtml(k)}">${escHtml(k)}</option>`).join("")||`<option value="">No items match</option>`;
+}
+function pickShopItem(){
+  const sel=document.getElementById("shopPick");
+  if(!sel.value) return;
+  document.getElementById("shopItemKey").value=sel.value;
+  const nm=document.getElementById("shopItemName");
+  if(!nm.value.trim()) nm.value=mcTitle(sel.value);
+}
+async function loadShop(){
+  try{
+    const d=await api("/api/shop");
+    shopData={catalog:d.catalog||[],balances:d.balances||{},logs:d.logs||[]};
+    if(!document.getElementById("shopPick").dataset.ready){ document.getElementById("shopPick").dataset.ready="1"; filterShopPicker(); }
+    renderShopBalances(); renderShopCatalog(); renderShopLogs(); refreshShopPlayerList(); renderShopGiftItems();
+  }catch(e){ toast(e.message,true); }
+}
+function renderShopBalances(){
+  const q=(document.getElementById("shopBalSearch").value||"").trim().toLowerCase();
+  const names=Object.keys(shopData.balances).sort().filter(n=>n.includes(q));
+  document.getElementById("shopBalBody").innerHTML=names.map(n=>{
+    const en=escJs(n); const bal=shopData.balances[n];
+    return `<tr><td><b>${escHtml(n)}</b></td><td style="color:#ffc14d;font-weight:700">💰 ${escHtml(String(bal))}</td><td class="row">
+      <button class="btn btn-green btn-sm" onclick="shopBalance('${en}','add',100)">+100</button>
+      <button class="btn btn-green btn-sm" onclick="shopBalance('${en}','add',500)">+500</button>
+      <button class="btn btn-sm" onclick="shopBalancePrompt('${en}','set')">Set</button>
+      <button class="btn btn-red btn-sm" onclick="shopBalancePrompt('${en}','take')">Deduct</button>
+    </td></tr>`;
+  }).join("") || `<tr><td colspan="3" style="color:var(--mut)">No balances yet. Grant coins with the form below.</td></tr>`;
+}
+async function shopBalance(player,action,amount){
+  try{
+    const r=await api("/api/shop/balance",{method:"POST",body:JSON.stringify({player,action,amount})});
+    toast(r.message||"Balance updated"); loadShop(); return r;
+  }catch(e){ toast(e.message,true); return null; }
+}
+function shopBalancePrompt(player,mode){
+  const cur=shopData.balances[player.toLowerCase()]||0;
+  const v=prompt((mode==="set"?"Set balance for ":"Deduct amount for ")+player, mode==="set"?String(cur):"100");
+  if(v===null) return;
+  const amt=parseInt(v,10);
+  if(isNaN(amt)||amt<0) return toast("Enter a valid amount (>= 0)",true);
+  shopBalance(player, mode==="set"?"set":"take", amt);
+}
+function shopBalanceManual(action){
+  const p=document.getElementById("shopGrantPlayer").value.trim();
+  const amt=parseInt(document.getElementById("shopGrantAmount").value,10);
+  if(!p) return toast("Enter a player name",true);
+  if(isNaN(amt)||amt<0) return toast("Enter a valid amount (>= 0)",true);
+  shopBalance(p,action,amt);
+}
+function refreshShopPlayerList(){
+  const dl=document.getElementById("shopPlayerList"); if(!dl) return;
+  const online=[...new Set(lastStatusPlayers||[])];
+  const known=Object.keys(shopData.balances||{});
+  const all=[...new Set([...online,...known])].sort();
+  dl.innerHTML=all.map(n=>`<option value="${escHtml(n)}">`).join("");
+  const pick=document.getElementById("shopPlayerPick");
+  if(pick){
+    const cur=pick.value||"";
+    pick.innerHTML=`<option value="">— Online players (${online.length}) —</option>`+online.map(n=>`<option value="${escHtml(n)}">${escHtml(n)}</option>`).join("")+(online.length?"":`<option value="">(none online — type a name)</option>`);
+    pick.value=online.includes(cur)?cur:"";
+  }
+}
+function shopPickPlayer(n){ if(n) document.getElementById("shopGrantPlayer").value=n; }
+async function shopPay(){
+  const from=document.getElementById("shopPayFrom").value.trim();
+  const to=document.getElementById("shopPayTo").value.trim();
+  const amt=parseInt(document.getElementById("shopPayAmount").value,10);
+  if(!from||!to) return toast("Enter both player names",true);
+  if(from.toLowerCase()===to.toLowerCase()) return toast("Cannot pay yourself",true);
+  if(isNaN(amt)||amt<=0) return toast("Enter a valid amount (> 0)",true);
+  try{ const r=await api("/api/shop/balance",{method:"POST",body:JSON.stringify({player:from,action:"transfer",to,amount:amt})}); toast(r.message||"Transferred"); loadShop(); }catch(e){ toast(e.message,true); }
+}
+function renderShopGiftItems(){
+  const sel=document.getElementById("shopGiftItem"); if(!sel) return;
+  const cur=sel.value||"";
+  const items=(shopData.catalog||[]).filter(it=>it.enabled!==false);
+  sel.innerHTML=items.length?items.map(it=>`<option value="${escHtml(it.item_key||"")}">${escHtml(it.name||it.item_key||"")} (${escHtml(it.item_key||"")})</option>`).join(""):`<option value="">No catalog items</option>`;
+  if(items.some(it=>it.item_key===cur)) sel.value=cur;
+}
+function shopGiftPreset(k){
+  const s=document.getElementById("shopGiftItem"); if(s) s.value=k;
+  const p=document.getElementById("shopGiftPlayer"); if(p) p.focus();
+  const row=document.getElementById("shopGiftRow"); if(row) row.scrollIntoView({behavior:"smooth"});
+}
+async function shopGift(){
+  const p=document.getElementById("shopGiftPlayer").value.trim();
+  const k=document.getElementById("shopGiftItem").value;
+  const q=parseInt(document.getElementById("shopGiftQty").value,10);
+  if(!p) return toast("Enter a player name (must be online)",true);
+  if(!k) return toast("Pick a catalog item first",true);
+  if(isNaN(q)||q<1||q>64) return toast("Qty must be 1..64",true);
+  try{ const r=await api("/api/shop/gift",{method:"POST",body:JSON.stringify({player:p,item_key:k,qty:q})}); toast(r.message||"Gift sent"); loadShop(); }catch(e){ toast(e.message,true); }
+}
+function renderShopCatalog(){
+  document.getElementById("shopCatBody").innerHTML=(shopData.catalog||[]).map((it,idx)=>{
+    const id=parseInt(it.id,10)||0;
+    const st=it.enabled?`<span class="badge badge-ok">Enabled</span>`:`<span class="badge badge-warn">Disabled</span>`;
+    const sell=parseInt(it.sell_price,10)||0;
+    const sellCell=sell>0?`<span style="color:#5ce696;font-weight:700">+💰 ${sell}</span>`:`<span style="color:var(--mut)">0 · off</span>`;
+    return `<tr><td><b>${escHtml(it.name||it.item_key)}</b><br><span style="font-family:var(--mono);font-size:.75rem;color:var(--mut)">minecraft:${escHtml(it.item_key||"")}</span></td>
+      <td>${escHtml(it.category||"Misc")}</td><td>x${escHtml(String(it.qty))}</td><td style="color:#ffc14d;font-weight:700">💰 ${escHtml(String(it.price))}</td><td>${sellCell}</td><td>${st}</td>
+      <td class="row">
+        <button class="btn btn-sm ${it.enabled?"btn-amber":"btn-green"}" onclick="shopItemToggle(${id},${it.enabled?"false":"true"})">${it.enabled?"Disable":"Enable"}</button>
+        <button class="btn btn-green btn-sm" onclick="shopGiftPreset('${escJs(it.item_key||"")}')">🎁 Gift</button>
+        <button class="btn btn-ghost btn-sm" onclick="fillShopForm(${idx})">Edit</button>
+        <button class="btn btn-red btn-sm" onclick="shopItemDelete(${id},'${escJs(it.name||it.item_key||"")}')">Delete</button>
+      </td></tr>`;
+  }).join("") || `<tr><td colspan="7" style="color:var(--mut)">Shop catalog is empty. Add the first item below.</td></tr>`;
+}
+async function shopItemToggle(id,enabled){
+  try{ const r=await api("/api/shop/item",{method:"POST",body:JSON.stringify({action:"toggle",id,enabled})}); toast(r.message||"Updated"); loadShop(); }
+  catch(e){ toast(e.message,true); }
+}
+async function shopItemDelete(id,name){
+  if(!confirm("Delete shop item '"+name+"'?")) return;
+  try{ const r=await api("/api/shop/item",{method:"POST",body:JSON.stringify({action:"delete",id})}); toast(r.message||"Deleted"); loadShop(); }
+  catch(e){ toast(e.message,true); }
+}
+function fillShopForm(idx){
+  const it=shopData.catalog[idx]; if(!it) return;
+  document.getElementById("shopItemId").value=String(parseInt(it.id,10)||0);
+  document.getElementById("shopItemKey").value=it.item_key||"";
+  document.getElementById("shopItemName").value=it.name||"";
+  document.getElementById("shopItemCat").value=it.category||"Misc";
+  document.getElementById("shopItemQty").value=String(it.qty||1);
+  document.getElementById("shopItemPrice").value=String(it.price||0);
+  document.getElementById("shopItemSellPrice").value=String(parseInt(it.sell_price,10)||0);
+  document.getElementById("shopItemEnabled").value=it.enabled?"true":"false";
+  document.getElementById("shopFormTitle").textContent="✏️ Edit Item #"+it.id+" — "+(it.name||it.item_key);
+  document.getElementById("shopSaveBtn").textContent="Save Changes";
+  document.getElementById("shopFormCard").scrollIntoView({behavior:"smooth"});
+}
+function resetShopForm(){
+  document.getElementById("shopItemId").value="0";
+  document.getElementById("shopItemKey").value="";
+  document.getElementById("shopItemName").value="";
+  document.getElementById("shopItemCat").value="Misc";
+  document.getElementById("shopItemQty").value="1";
+  document.getElementById("shopItemPrice").value="50";
+  document.getElementById("shopItemSellPrice").value="0";
+  document.getElementById("shopItemEnabled").value="true";
+  document.getElementById("shopFormTitle").textContent="➕ Add Item";
+  document.getElementById("shopSaveBtn").textContent="Publish Item";
+}
+async function saveShopItem(){
+  const id=parseInt(document.getElementById("shopItemId").value,10)||0;
+  const body={
+    action:id>0?"edit":"add", id,
+    item_key:document.getElementById("shopItemKey").value.trim(),
+    name:document.getElementById("shopItemName").value.trim(),
+    category:document.getElementById("shopItemCat").value.trim()||"Misc",
+    qty:parseInt(document.getElementById("shopItemQty").value,10),
+    price:parseInt(document.getElementById("shopItemPrice").value,10),
+    sell_price:parseInt(document.getElementById("shopItemSellPrice").value,10)||0,
+    enabled:document.getElementById("shopItemEnabled").value==="true"
+  };
+  if(!body.item_key) return toast("Pick or type a Minecraft item ID",true);
+  if(isNaN(body.qty)||body.qty<1||body.qty>64) return toast("Qty must be 1–64",true);
+  if(isNaN(body.price)||body.price<0) return toast("Buy Price must be >= 0",true);
+  if(isNaN(body.sell_price)||body.sell_price<0) return toast("Sell Price must be >= 0",true);
+  try{ const r=await api("/api/shop/item",{method:"POST",body:JSON.stringify(body)}); toast(r.message||"Saved"); resetShopForm(); loadShop(); }
+  catch(e){ toast(e.message,true); }
+}
+function renderShopLogs(){
+  const rows=[...(shopData.logs||[])].reverse().map(l=>{
+    const t=l.ts?new Date(Number(l.ts)*1000).toLocaleString():"—";
+    let detail="";
+    if(l.type==="sell"||l.item_key&&l.action==="sell") detail=`<span class="badge badge-ok">[SELL]</span> Sold ${escHtml(String(l.qty||""))}x ${escHtml(l.item_key||"")} — +${escHtml(String(l.price||""))} coins (req ${escHtml(String(l.req_id||""))})`;
+    else if(l.item_key) detail=`<span class="badge badge-warn">[BUY]</span> Bought ${escHtml(String(l.qty||""))}x ${escHtml(l.item_key)} — ${escHtml(String(l.price||""))} coins (req ${escHtml(String(l.req_id||""))})`;
+    else detail=`<span class="badge badge-ok">[ADMIN]</span> ${escHtml(l.action||"balance")} ${escHtml(String(l.amount||""))} coins${l.by?" by "+escHtml(l.by):""}`;
+    return `<tr><td style="color:var(--mut);font-size:.8rem">${escHtml(t)}</td><td><b>${escHtml(l.player||"")}</b></td><td>${detail}</td><td style="color:#ffc14d;font-weight:700">${escHtml(String(l.balance_after??"—"))}</td></tr>`;
+  });
+  document.getElementById("shopLogBody").innerHTML=rows.join("") || `<tr><td colspan="4" style="color:var(--mut)">No shop activity yet.</td></tr>`;
+}
+
+document.querySelectorAll("main table").forEach(t=>{
+  if(t.parentElement && !t.parentElement.classList.contains("tblwrap")){
+    const w=document.createElement("div"); w.className="tblwrap";
+    t.parentNode.insertBefore(w,t); w.appendChild(t);
+  }
+});
+// ---------------- AI Agents Admin UI ----------------
+let aiConfig = null, aiStatus = null;
+function aiProviderRow(p, i, arr){
+  const masked = Array.isArray(p.api_keys_masked) ? p.api_keys_masked : [];
+  const slot = Number.isInteger(p.slot) ? p.slot : -1;
+  const rem = Array.isArray(p.remove_key_indices) ? p.remove_key_indices : [];
+  const clr = !!p.clear_keys;
+  const pendingAdd = Array.isArray(p.add_api_keys) ? p.add_api_keys.join("\n") : "";
+  const keySrc = p.key_source || (masked.length ? "config" : "missing");
+  const warnings = Array.isArray(p.key_warnings) ? p.key_warnings : [];
+  const warnHtml = warnings.length
+    ? `<div style="margin:6px 0 2px;padding:7px 9px;border-radius:7px;border:1px solid rgba(34,211,238,.35);background:rgba(34,211,238,.10);color:#bae6fd;font-size:.76rem">ℹ️ ${warnings.map(escHtml).join(" · ")}</div>`
+    : "";
+  const chips = clr
+    ? `<span style="color:var(--amber);font-size:.76rem">All stored keys will be cleared on Save</span>`
+    : (masked.map((mk, ki) => {
+        const isRem = rem.includes(ki);
+        return `<span class="pill" style="font-family:var(--mono);font-size:.75rem;padding:2px 8px;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.25);${isRem?"opacity:.4;text-decoration:line-through":""}">${escHtml(mk)} <button type="button" title="Remove key" ${isRem?"disabled":""} style="background:none;border:0;color:var(--red);cursor:pointer;font-weight:700;padding:0 2px" onclick="aiMarkRemoveKey(this,${ki})">×</button></span>`;
+      }).join(" ") || `<span style="color:var(--mut);font-size:.76rem">${keySrc==="env"?"Using environment variable":"No stored keys"}</span>`);
+  const modes = ["live_audio","text_only"].map(m=>`<option value="${m}" ${p.mode===m?"selected":""}>${m==="live_audio"?"Live Audio":"Text Only"}</option>`).join("");
+  const vendors = [["gemini","Gemini"],["openai","OpenAI"],["openai_compatible","OpenAI-Compatible"]].map(v=>`<option value="${v[0]}" ${p.vendor===v[0]?"selected":""}>${v[1]}</option>`).join("");
+  const prioLbl = i===0 ? "Priority 1 (Primary)" : i===1 ? "Priority 2 (2nd Fallback)" : i===2 ? "Priority 3 (3rd Fallback)" : `Priority ${i+1}`;
+  const upDis = i===0 ? "disabled" : "";
+  const dnDis = i===((arr||[]).length-1) ? "disabled" : "";
+  return `<div class="card ai-prov" data-ws="${escHtml(p.ws_url||"")}" data-slot="${slot}" data-masked="${escHtml(JSON.stringify(masked))}" data-remove-indices="${escHtml(JSON.stringify(rem))}" data-clear-keys="${clr?"1":"0"}" style="background:rgba(15,23,42,.55);margin-bottom:10px;padding:12px">
+    <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+      <div class="row" style="gap:6px">
+        <b>${prioLbl}</b>
+        <span class="pill" style="font-size:.7rem;padding:1px 7px;background:rgba(148,163,184,.12)">${escHtml(keySrc)} (${masked.length})</span>
+      </div>
+      <div class="row" style="gap:6px">
+        <button class="btn btn-ghost btn-sm" type="button" ${upDis} onclick="aiMoveProvider(${i},-1)">↑</button>
+        <button class="btn btn-ghost btn-sm" type="button" ${dnDis} onclick="aiMoveProvider(${i},1)">↓</button>
+        <label class="row" style="gap:6px;font-size:.8rem"><input type="checkbox" class="p-enabled" style="width:auto" ${p.enabled!==false?"checked":""}> Enabled</label>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+      <label style="font-size:.78rem;color:var(--mut)">Mode<select class="p-mode">${modes}</select></label>
+      <label style="font-size:.78rem;color:var(--mut)">Vendor<select class="p-vendor">${vendors}</select></label>
+      <label style="font-size:.78rem;color:var(--mut)">Model<input class="p-model" value="${escHtml(p.model||"")}" placeholder="gemini-3.5-flash-lite / gemini-2.5-flash-native-audio-latest"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Base URL (optional)<input class="p-base" value="${escHtml(p.base_url||"")}" placeholder="https://api.openai.com/v1"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Env var (optional)<input class="p-env" value="${escHtml(p.api_key_env||"")}" placeholder="GEMINI_API_KEY"></label>
+    </div>
+    <div style="margin-top:8px">
+      <div class="row between" style="margin-bottom:4px">
+        <span style="font-size:.78rem;color:var(--mut)">Saved API Keys (masked on server — never returned in plaintext)</span>
+        ${masked.length&&!clr?`<button class="btn btn-ghost btn-sm" type="button" onclick="aiClearProviderKeys(this)">Clear All</button>`:""}
+      </div>
+      <div class="p-key-chips row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${chips}</div>
+      ${warnHtml}
+      <div class="row between" style="margin-bottom:4px">
+        <span style="font-size:.78rem;color:var(--mut)">Add New API Key(s) (one per line)</span>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="aiToggleKeys(this)">👁 Show/Hide</button>
+      </div>
+      <textarea class="p-add-keys" rows="2" autocomplete="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="Paste new key(s) to add (one per line)">${escHtml(pendingAdd)}</textarea>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="btn btn-red btn-sm" type="button" onclick="aiRemoveProvider(${i})">Delete Provider</button></div>
+  </div>`;
+}
+function aiAgentRow(a, i){
+  const pos = a.position || {x:3.5,y:65,z:43.5,dim:0};
+  const dim = Number(pos.dim || 0);
+  const bRange = a.broadcast_range || "normal";
+  const rangeOpts = [["normal","Normal"],["whisper","Whisper"],["shout","Shout"]].map(r=>`<option value="${r[0]}" ${bRange===r[0]?"selected":""}>${r[1]}</option>`).join("");
+  const dimOpts = [[0,"Overworld (0)"],[1,"Nether (1)"],[2,"End (2)"]].map(d=>`<option value="${d[0]}" ${dim===d[0]?"selected":""}>${d[1]}</option>`).join("");
+  return `<div class="card ai-agent" data-base="${escHtml(JSON.stringify(a))}" style="background:rgba(15,23,42,.55);margin-bottom:10px;padding:12px">
+    <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+      <b>${escHtml(a.name||a.id||"Agent")}</b>
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <label class="row" style="gap:5px;font-size:.8rem"><input type="checkbox" class="a-enabled" style="width:auto" ${a.enabled!==false?"checked":""}> Enabled</label>
+        <label class="row" style="gap:5px;font-size:.8rem"><input type="checkbox" class="a-free" style="width:auto" ${a.free_will_actions!==false?"checked":""}> Free-Will Actions</label>
+        <label class="row" style="gap:5px;font-size:.8rem"><input type="checkbox" class="a-inv" style="width:auto" ${a.invulnerable?"checked":""}> Invulnerable</label>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+      <label style="font-size:.78rem;color:var(--mut)">Name<input class="a-name" value="${escHtml(a.name||"")}"></label>
+      <label style="font-size:.78rem;color:var(--mut)">ID<input class="a-id" value="${escHtml(a.id||"")}"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Tag<input class="a-tag" value="${escHtml(a.tag||"")}"></label>
+      <label style="font-size:.78rem;color:var(--mut)">3D Model ID (.glb)<input class="a-model" value="${escHtml(a.model_3d||"")}" placeholder="chisa"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Voice (Live)<input class="a-voice" value="${escHtml(a.voice||"")}" placeholder="Zephyr"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Language<input class="a-lang" value="${escHtml(a.language||"")}"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Range<select class="a-range">${rangeOpts}</select></label>
+      <label style="font-size:.78rem;color:var(--mut)">Dimension<select class="a-dim">${dimOpts}</select></label>
+      <label style="font-size:.78rem;color:var(--mut)">X<input class="a-x" type="number" step="0.1" value="${pos.x}"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Y<input class="a-y" type="number" step="0.1" value="${pos.y}"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Z<input class="a-z" type="number" step="0.1" value="${pos.z}"></label>
+      <label style="font-size:.78rem;color:var(--mut)">Radius<input class="a-radius" type="number" step="0.5" value="${a.radius??7.5}"></label>
+    </div>
+    <label style="display:block;margin-top:8px;font-size:.78rem;color:var(--mut)">Persona / Free-Will Prompt
+      <textarea class="a-persona" rows="3">${escHtml(a.persona||a.system_prompt||"")}</textarea>
+    </label>
+  </div>`;
+}
+function aiRender(){
+  if(!aiConfig) return;
+  const provs = aiConfig.providers || [];
+  document.getElementById("aiProviders").innerHTML = provs.map((p,i)=>aiProviderRow(p,i,provs)).join("") || '<div style="color:var(--mut)">No providers. Add at least one text provider.</div>';
+  document.getElementById("aiAgents").innerHTML = (aiConfig.agents||[]).map(aiAgentRow).join("") || '<div style="color:var(--mut)">No agents.</div>';
+  document.getElementById("aiWebSearch").checked = !!aiConfig.web_search_enabled;
+  aiUpdateBadge();
+}
+function aiUpdateBadge(){
+  const c = aiConfig || {}, s = aiStatus || {};
+  const now = Math.floor(Date.now()/1000);
+  const enabled = !!c.enabled && !(Number(c.auto_off_at_epoch||0) > 0 && now >= Number(c.auto_off_at_epoch));
+  let txt = "OFF", cls = "pill-STOPPED";
+  if(enabled){
+    if(s.live_ready){ txt = "ONLINE"; cls = "pill-RUNNING"; }
+    else { txt = "SLEEPING / TEXT"; cls = "pill-SLEEPING"; }
+  }
+  const badge = document.getElementById("aiStateBadge");
+  badge.className = "pill " + cls;
+  document.getElementById("aiStateTxt").textContent = txt;
+  const btn = document.getElementById("aiMasterBtn");
+  btn.textContent = enabled ? "Turn AI OFF" : "Turn AI ON";
+  btn.className = "btn " + (enabled ? "btn-red" : "btn-green");
+  let timer = "No limit";
+  const autoOff = Number(c.auto_off_at_epoch||0);
+  if(enabled && autoOff > 0) timer = "Auto-off in " + Math.max(1, Math.ceil((autoOff-now)/60)) + "m";
+  const parts = [
+    "Provider: " + (s.active_provider || "—"),
+    "Mode: " + (s.active_mode || "—"),
+    "Agents: " + (s.agents_online ?? (c.agents||[]).length),
+    timer
+  ];
+  if(s.last_error) parts.push("Last error: " + s.last_error);
+  document.getElementById("aiStatusMeta").textContent = parts.join(" • ");
+}
+function aiCollect(){
+  if(!aiConfig) aiConfig = {};
+  const providers = [...document.querySelectorAll(".ai-prov")].map((row, i) => {
+    let rem = [];
+    try { rem = JSON.parse(row.dataset.removeIndices || "[]"); } catch(e){}
+    const slot = parseInt(row.dataset.slot, 10);
+    const addTa = row.querySelector(".p-add-keys");
+    const addKeys = addTa ? addTa.value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean) : [];
+    let masked = [];
+    try { masked = JSON.parse(row.dataset.masked || "[]"); } catch(e){}
+    return {
+      priority: i + 1,
+      slot: Number.isInteger(slot) && slot >= 0 ? slot : -1,
+      mode: row.querySelector(".p-mode").value,
+      vendor: row.querySelector(".p-vendor").value,
+      model: row.querySelector(".p-model").value.trim(),
+      base_url: row.querySelector(".p-base").value.trim(),
+      ws_url: row.dataset.ws || "",
+      api_key_env: row.querySelector(".p-env").value.trim(),
+      add_api_keys: addKeys,
+      remove_key_indices: rem,
+      clear_keys: row.dataset.clearKeys === "1",
+      api_keys_masked: masked,
+      enabled: row.querySelector(".p-enabled").checked
+    };
+  });
+  const agents = [...document.querySelectorAll(".ai-agent")].map(row => {
+    let base = {};
+    try { base = JSON.parse(row.dataset.base || "{}"); } catch(e){}
+    const numOr = (v, fb) => { const n = parseFloat(v); return Number.isFinite(n) ? n : fb; };
+    return Object.assign({}, base, {
+      id: row.querySelector(".a-id").value.trim(),
+      name: row.querySelector(".a-name").value.trim(),
+      tag: row.querySelector(".a-tag").value.trim(),
+      enabled: row.querySelector(".a-enabled").checked,
+      voice: row.querySelector(".a-voice").value.trim(),
+      model_3d: row.querySelector(".a-model").value.trim(),
+      language: row.querySelector(".a-lang").value.trim(),
+      broadcast_range: row.querySelector(".a-range").value,
+      persona: row.querySelector(".a-persona").value,
+      position: {
+        x: numOr(row.querySelector(".a-x").value, 3.5),
+        y: numOr(row.querySelector(".a-y").value, 65.0),
+        z: numOr(row.querySelector(".a-z").value, 43.5),
+        dim: parseInt(row.querySelector(".a-dim").value, 10) || 0
+      },
+      radius: numOr(row.querySelector(".a-radius").value, 7.5),
+      free_will_actions: row.querySelector(".a-free").checked,
+      invulnerable: row.querySelector(".a-inv").checked
+    });
+  });
+  aiConfig.providers = providers;
+  aiConfig.agents = agents;
+  aiConfig.web_search_enabled = document.getElementById("aiWebSearch").checked;
+  return aiConfig;
+}
+async function loadAi(){
+  if(!isAuthed()) return;
+  try{
+    const d = await api("/api/admin/ai/config");
+    aiConfig = d.config || {};
+    aiStatus = d.status || {};
+    aiRender();
+  }catch(e){ toast("AI load failed: "+e.message, true); }
+}
+async function saveAi(){
+  if(!isAuthed()) return;
+  if(!aiConfig){ await loadAi(); if(!aiConfig) return; }
+  try{
+    const cfg = aiCollect();
+    await api("/api/admin/ai/config", {method:"POST", body:JSON.stringify(cfg)});
+    toast("AI config saved — hot-reload in ~3s");
+    await loadAi();
+  }catch(e){ toast("AI save failed: "+e.message, true); }
+}
+async function aiMasterToggle(){
+  if(!isAuthed()) return;
+  if(!aiConfig){ await loadAi(); if(!aiConfig) return; }
+  const c = aiConfig || {};
+  const now = Math.floor(Date.now()/1000);
+  const enabled = !!c.enabled && !(Number(c.auto_off_at_epoch||0) > 0 && now >= Number(c.auto_off_at_epoch));
+  if(enabled) await aiTurnOff(); else await aiTurnOn(0);
+}
+async function aiTurnOn(minutes){
+  if(!isAuthed()) return;
+  if(!aiConfig){ await loadAi(); if(!aiConfig) return; }
+  aiCollect();
+  aiConfig.enabled = true;
+  aiConfig.auto_off_at_epoch = minutes > 0 ? Math.floor(Date.now()/1000) + minutes*60 : 0;
+  await saveAi();
+}
+async function aiTurnOff(){
+  if(!isAuthed()) return;
+  if(!aiConfig){ await loadAi(); if(!aiConfig) return; }
+  aiCollect();
+  aiConfig.enabled = false;
+  aiConfig.auto_off_at_epoch = 0;
+  await saveAi();
+}
+function aiAddProvider(){
+  if(!aiConfig) aiConfig = {};
+  aiCollect();
+  aiConfig.providers = aiConfig.providers || [];
+  aiConfig.providers.push({priority: aiConfig.providers.length+1, slot:-1, mode:"text_only", vendor:"gemini", model:"gemini-3.5-flash-lite", base_url:"", ws_url:"", api_key_env:"GEMINI_API_KEY", api_keys_masked:[], key_source:"missing", enabled:true});
+  aiConfig.providers.forEach((p,i)=>{ p.priority=i+1; });
+  aiRender();
+}
+function aiMoveProvider(i, dir){
+  aiCollect();
+  const list = aiConfig.providers || [];
+  const j = i + dir;
+  if(j < 0 || j >= list.length) return;
+  const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+  list.forEach((p,idx)=>{ p.priority = idx+1; });
+  aiRender();
+}
+function aiRemoveProvider(i){
+  aiCollect();
+  (aiConfig.providers||[]).splice(i,1);
+  (aiConfig.providers||[]).forEach((p,j)=>{ p.priority=j+1; });
+  aiRender();
+}
+function aiMarkRemoveKey(btn, keyIdx){
+  const row = btn.closest(".ai-prov");
+  if(!row) return;
+  let rem = [];
+  try { rem = JSON.parse(row.dataset.removeIndices || "[]"); } catch(e){}
+  if(!rem.includes(keyIdx)) rem.push(keyIdx);
+  row.dataset.removeIndices = JSON.stringify(rem);
+  const chip = btn.closest(".pill");
+  if(chip){ chip.style.opacity = "0.4"; chip.style.textDecoration = "line-through"; btn.disabled = true; }
+  toast("Key marked for removal — click Save & Hot-Reload");
+}
+function aiClearProviderKeys(btn){
+  const row = btn.closest(".ai-prov");
+  if(!row) return;
+  row.dataset.clearKeys = "1";
+  const box = row.querySelector(".p-key-chips");
+  if(box) box.innerHTML = '<span style="color:var(--amber);font-size:.76rem">All stored keys will be cleared on Save</span>';
+  btn.disabled = true;
+}
+function aiToggleKeys(btn){
+  const row = btn.closest(".ai-prov");
+  const ta = row ? row.querySelector(".p-add-keys") : null;
+  if(!ta) return;
+  ta.style.webkitTextSecurity = ta.style.webkitTextSecurity === "none" ? "disc" : "none";
+}
+async function aiRespawn(){
+  if(!isAuthed()) return;
+  try{
+    const d = await api("/api/admin/ai/respawn", {method:"POST", body:JSON.stringify({})});
+    toast(d.message || "Respawn sent");
+  }catch(e){ toast("Respawn failed: "+e.message, true); }
+}
+function aiShowTestOut(text, isErr){
+  const el = document.getElementById("aiTestOut");
+  if(!el) return;
+  el.style.display = "block";
+  el.style.borderColor = isErr ? "rgba(239,68,68,.55)" : "rgba(16,185,129,.45)";
+  el.style.color = isErr ? "#fca5a5" : "#a7f3d0";
+  el.textContent = text;
+}
+async function aiTestApi(priority){
+  if(!isAuthed()) return;
+  const btn = document.getElementById("aiTestApiBtn");
+  if(btn) btn.disabled = true;
+  aiShowTestOut("Testing configured AI provider(s) live…", false);
+  try{
+    const payload = priority ? {priority} : {};
+    const d = await api("/api/admin/ai/test-api", {method:"POST", body:JSON.stringify(payload)});
+    const lines = (d.results||[]).map(r => {
+      const tag = r.ok ? "OK" : "FAIL";
+      const msg = r.ok ? (r.detail || "OK") : (r.error || "failed");
+      const warn = r.warning ? "\n   ⚠ " + r.warning : "";
+      return `[P${r.priority} ${r.vendor}/${r.model} (${r.mode}) ${r.tested_key_masked||"no-key"} ${r.http_status||"-"} ${r.latency_ms??"-"}ms] ${tag}: ${msg}${warn}`;
+    });
+    aiShowTestOut(lines.join("\n") || (d.error || "No providers tested"), !d.ok);
+    toast(d.ok ? "API test succeeded" : "API test reported errors", !d.ok);
+  }catch(e){
+    aiShowTestOut("API test request failed: " + e.message, true);
+    toast("API test failed: " + e.message, true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+async function aiTestBody(){
+  if(!isAuthed()) return;
+  const btn = document.getElementById("aiTestBodyBtn");
+  if(btn) btn.disabled = true;
+  aiShowTestOut("Sending test status + say + move_to to 127.0.0.1:19150…", false);
+  try{
+    const d = await api("/api/admin/ai/test-body", {method:"POST", body:JSON.stringify({dx: 1.0})});
+    const r = d.results || {};
+    const fmt = (k) => k + ": " + JSON.stringify(r[k] || {});
+    aiShowTestOut(`Hook ${d.hook_addr||"?"} • Agent ${(d.agent&&d.agent.name)||"Chisa"} (${(d.agent&&d.agent.tag)||"?"})\n` +
+      fmt("status") + "\n" + fmt("say") + "\n" + fmt("move_to"), !d.ok);
+    toast(d.ok ? "Body hook test OK" : "Body hook test had errors", !d.ok);
+  }catch(e){
+    aiShowTestOut("Body test request failed: " + e.message, true);
+    toast("Body test failed: " + e.message, true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+function applyHashRoute(){
+  const raw=(location.hash||"").replace(/^#\/?/,"").replace(/^(tab-|sec-)/,"").trim().toLowerCase();
+  if(!raw) return;
+  if(document.getElementById("tab-"+raw)) openTab(raw);
+  else if(document.getElementById("sec-"+raw)) openSection(raw);
+}
+window.addEventListener("hashchange", applyHashRoute);
+(async function bootAuth(){
+  try{
+    const r=await fetch("/api/status",{headers:{"X-Requested-With":"FreedomPanel"},credentials:"same-origin"});
+    if(r.ok){ sessionAuthed=true; refresh(); return; }
+  }catch(_){}
+  try{
+    const r=await fetch("/api/auth/session",{credentials:"same-origin"});
+    const d=await r.json();
+    if(d && d.authed){ sessionAuthed=true; refresh(); }
+  }catch(_){}
+})();
+applyHashRoute();
+setInterval(refresh, 3000);
+setInterval(()=>{ const p=document.getElementById("tab-nodes"); if(p && p.classList.contains("active") && isAuthed()) loadTunnelNodes(); }, 5000);
+</script>
+</body>
+</html>

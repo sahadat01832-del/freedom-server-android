@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🛡️ Freedom SMP — Security &amp; Launcher Control</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --bg-glow: #0c121b;
+      --card: #0e141f;
+      --card-border: #1d2738;
+      --card-elev: #131c2b;
+      --text: #eef3fb;
+      --muted: #8b9ab2;
+      --gold: #f5b942;
+      --gold-dim: rgba(245, 185, 66, 0.14);
+      --gold-line: rgba(245, 185, 66, 0.38);
+      --cyan: #22d3ee;
+      --cyan-dim: rgba(34, 211, 238, 0.13);
+      --cyan-line: rgba(34, 211, 238, 0.36);
+      --green: #10b981;
+      --red: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(900px 420px at 8% -10%, rgba(245,185,66,0.08), transparent 60%),
+        radial-gradient(800px 380px at 95% -5%, rgba(34,211,238,0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      padding: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    h1 {
+      font-size: 1.25rem; font-weight: 800; display: flex; align-items: center; gap: 8px;
+      letter-spacing: -0.01em;
+    }
+    h1 .brand-gold { color: var(--gold); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+    }
+    .pill-online { background: rgba(16,185,129,.16); color: #34d399; border: 1px solid rgba(16,185,129,.42); }
+    .pill-online .dot { background: #34d399; box-shadow: 0 0 8px #34d399; }
+    .pill-offline { background: rgba(148,163,184,.12); color: #94a3b8; border: 1px solid rgba(148,163,184,.28); }
+    .pill-offline .dot { background: #64748b; }
+    .pill-green { background: rgba(16,185,129,.15); color: #34d399; border: 1px solid rgba(16,185,129,.35); }
+    .pill-red { background: rgba(239,68,68,.15); color: #f87171; border: 1px solid rgba(239,68,68,.38); }
+    .pill-gold { background: var(--gold-dim); color: var(--gold); border: 1px solid var(--gold-line); }
+    .pill-cyan { background: var(--cyan-dim); color: var(--cyan); border: 1px solid var(--cyan-line); }
+
+    .grid-stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px; margin-bottom: 14px;
+    }
+    .stat {
+      background: linear-gradient(180deg, var(--card-elev), var(--card));
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius); padding: 12px 14px;
+    }
+    .stat-gold { border-color: rgba(245,185,66,.28); }
+    .stat-cyan { border-color: rgba(34,211,238,.28); }
+    .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 1.45rem; font-weight: 800; margin-top: 3px; }
+    .stat-val.gold { color: var(--gold); }
+    .stat-val.cyan { color: var(--cyan); }
+    .stat-val.green { color: #34d399; }
+    .stat-val.red { color: #f87171; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--card-border);
+      border-radius: var(--radius); padding: 14px; margin-bottom: 14px;
+      box-shadow: 0 10px 28px rgba(0,0,0,.28);
+    }
+    .card h2 {
+      font-size: 0.98rem; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px;
+      align-items: center; justify-content: space-between; color: var(--text);
+    }
+
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, button {
+      font-family: inherit; font-size: 0.88rem; border-radius: 10px;
+      border: 1px solid var(--card-border); background: #090e16; color: var(--text);
+      padding: 9px 12px;
+    }
+    input:focus { outline: 2px solid var(--cyan); border-color: transparent; }
+    button {
+      cursor: pointer; font-weight: 600; transition: opacity .15s, transform .08s, border-color .15s;
+      background: #141d2d; border-color: #25334a;
+    }
+    button:hover { border-color: var(--cyan-line); }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(135deg, #f5b942, #d9971f); border-color: #f5b942; color: #161103; }
+    .btn-cyan { background: linear-gradient(135deg, #22d3ee, #0891b2); border-color: #22d3ee; color: #03151b; }
+    .btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
+    .btn-success { background: var(--green); border-color: var(--green); color: #042814; }
+    .btn-warn { background: var(--gold-dim); border-color: var(--gold-line); color: var(--gold); }
+    .btn-sm { padding: 5px 9px; font-size: 0.74rem; border-radius: 8px; }
+
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--card-border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 700; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:hover td { background: rgba(34,211,238,0.03); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.74rem; color: var(--cyan); }
+    .muted { color: var(--muted); font-size: 0.75rem; }
+
+    .playtime-total {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-weight: 800; color: var(--gold); font-size: 0.88rem;
+      margin-bottom: 5px;
+    }
+    .srv-time-list { display: flex; flex-direction: column; gap: 4px; }
+    .srv-time-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #0a1019; border: 1px solid #1b2638; border-radius: 8px;
+      padding: 3px 8px; font-size: 0.73rem;
+    }
+    .srv-time-name {
+      color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px;
+    }
+    .srv-time-val { color: var(--cyan); font-weight: 700; white-space: nowrap; }
+
+    .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-width: 440px; }
+    .auth-bar input { flex: 1; min-width: 160px; }
+    .search-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+    .search-bar input { flex: 1; }
+    .actions { display: flex; flex-wrap: wrap; gap: 5px; }
+    .toast {
+      position: fixed; bottom: 16px; right: 16px; left: 16px; max-width: 420px; margin: 0 auto;
+      background: #131c2b; border: 1px solid var(--gold-line); color: var(--text);
+      padding: 11px 14px; border-radius: 12px; font-size: 0.85rem; display: none; z-index: 999;
+      box-shadow: 0 12px 30px rgba(0,0,0,.55);
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+    .player-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🛡️ <span class="brand-gold">Freedom SMP</span> Security <span class="pill pill-cyan" id="connStatus">Locked</span></h1>
+      <div class="auth-bar">
+        <input id="adminPass" type="password" placeholder="Admin Password" autocomplete="off" onkeydown="if(event.key==='Enter')connectPanel()" />
+        <button class="btn-primary" onclick="connectPanel()">Unlock</button>
+        <button onclick="refreshAll()">↻ Refresh</button>
+      </div>
+    </header>
+
+    <div class="grid-stats">
+      <div class="stat stat-cyan"><div class="stat-label">Online Now</div><div class="stat-val green" id="stOnline">—</div></div>
+      <div class="stat"><div class="stat-label">Tracked Users</div><div class="stat-val" id="stUsers">—</div></div>
+      <div class="stat stat-gold"><div class="stat-label">Verified Official</div><div class="stat-val gold" id="stVerified">—</div></div>
+      <div class="stat"><div class="stat-label">Disabled / HWID Banned</div><div class="stat-val red" id="stBanned">—</div></div>
+      <div class="stat"><div class="stat-label">Tamper Reports</div><div class="stat-val cyan" id="stTamper">—</div></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>🔍 Live Presence, Playtime &amp; Telemetry</span>
+        <span class="muted" id="resultCount">0 users • auto-offline &gt; 150s</span>
+      </h2>
+      <div class="search-bar">
+        <input id="searchInput" type="search" placeholder="Search username, device_hash, alt, server IP..." oninput="debouncedSearch()" />
+        <button class="btn-cyan" onclick="runSearch()">Search</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Player &amp; Device</th>
+              <th>Presence &amp; Integrity</th>
+              <th>Playtime &amp; Per-Server</th>
+              <th>Recent Servers</th>
+              <th>1-Click Controls</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody">
+            <tr><td colspan="5" class="muted">Enter Admin Password and click Unlock to view live users.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>⚙️ Version Kill-Switch, Maintenance &amp; Discord Webhook</h2>
+      <div class="grid-2">
+        <label class="field">Min Version Code (Force Update &lt; min)
+          <input id="cfgMinVer" type="number" min="1" value="14" />
+        </label>
+        <label class="field">Latest Version Code (Optional Banner)
+          <input id="cfgLatestVer" type="number" min="1" value="39" />
+        </label>
+        <label class="field">Latest Version Name
+          <input id="cfgLatestVerName" type="text" placeholder="2.4.0" value="2.4.0" />
+        </label>
+        <label class="field">APK Download URL
+          <input id="cfgDownloadUrl" type="url" placeholder="https://..." />
+        </label>
+        <label class="field">Discord Webhook URL
+          <input id="cfgWebhook" type="url" placeholder="https://discord.com/api/webhooks/..." />
+        </label>
+        <label class="field">Maintenance Mode
+          <label style="display:flex;align-items:center;gap:6px;color:var(--text);margin-top:6px;">
+            <input id="cfgMaint" type="checkbox" /> Enable Maintenance (never shows false Banned screen)
+          </label>
+        </label>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn-primary" onclick="saveConfig()">💾 Save Version Kill-Switch &amp; Policy</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="margin:0;">💥 Remote Player Crash Reports <span id="crashCountPill" class="pill pill-red" style="margin-left:6px;">0</span></h2>
+        <div class="row" style="gap:8px;">
+          <input id="crashFilterInput" type="search" placeholder="Filter player / phone / type..." oninput="renderCrashes()" style="max-width:220px;" />
+          <button class="btn-sm" onclick="loadCrashes()">↻ Reload</button>
+          <button class="btn-danger btn-sm" onclick="clearCrashes()">Clear All</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Player &amp; Device</th>
+              <th>Type &amp; Build</th>
+              <th>Summary &amp; Crash Log</th>
+            </tr>
+          </thead>
+          <tbody id="crashBody">
+            <tr><td colspan="4" class="muted">No remote crash reports yet. Any player crash auto-uploads here on next launch.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🚨 Recent Tamper &amp; Anti-Cheat Reports</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Player / Device</th>
+              <th>Violation Codes</th>
+              <th>APK / DEX / SO Hashes</th>
+            </tr>
+          </thead>
+          <tbody id="tamperBody">
+            <tr><td colspan="4" class="muted">No tamper reports loaded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const ONLINE_TIMEOUT_SECS = 150;
+    let searchTimer = null;
+
+    function getPass() {
+      return document.getElementById("adminPass").value.trim() || sessionStorage.getItem("fsmp_admin_pass") || "";
+    }
+
+    function getParentPin() {
+      try { return localStorage.getItem("pp_pin") || ""; } catch { return ""; }
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = "none"; }, 3400);
+    }
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json", "X-Requested-With": "FreedomPanel" }, opts.headers || {});
+      const pw = getPass();
+      if (pw) headers["x-admin-password"] = pw;
+      const pp = getParentPin();
+      if (pp) headers["X-Pocket-Pin"] = pp;
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      return data;
+    }
+
+    async function connectPanel() {
+      const p = document.getElementById("adminPass").value.trim();
+      if (p) sessionStorage.setItem("fsmp_admin_pass", p);
+      else if (!getParentPin()) { /* session cookie or owner PIN in parent panel may already authorize */ }
+      await refreshAll();
+    }
+
+    function isUserOnline(u) {
+      if (u.online === false) return false;
+      const timeout = Number(u.online_timeout_secs || ONLINE_TIMEOUT_SECS);
+      const lastTs = Math.max(Number(u.last_heartbeat_ts || 0), Number(u.last_active_ping || 0));
+      if (!lastTs) return false;
+      const nowSec = Math.floor(Date.now() / 1000);
+      return (nowSec - lastTs) <= timeout;
+    }
+
+    function fmtDuration(secs) {
+      const s = Math.max(0, Math.floor(Number(secs || 0)));
+      if (s === 0) return "0h 0m";
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `0h ${m}m`;
+      return `${s}s`;
+    }
+
+    async function refreshAll() {
+      try {
+        const data = await api("/api/admin/security/users");
+        const users = data.users || [];
+        const tampers = data.tamper_reports || [];
+        const onlineCount = users.filter(isUserOnline).length;
+        document.getElementById("connStatus").textContent = "Connected";
+        document.getElementById("connStatus").className = "pill pill-green";
+        document.getElementById("stOnline").textContent = onlineCount;
+        document.getElementById("stUsers").textContent = users.length;
+        document.getElementById("stVerified").textContent = users.filter(u => u.integrity_status === "OFFICIAL_VERIFIED").length;
+        document.getElementById("stBanned").textContent = users.filter(u => u.launcher_disabled).length;
+        document.getElementById("stTamper").textContent = tampers.length;
+        renderUsers(users);
+        renderPolicy(data.policy || {});
+        renderTampers(tampers);
+        loadCrashes();
+      } catch (e) {
+        document.getElementById("connStatus").textContent = "Locked";
+        document.getElementById("connStatus").className = "pill pill-red";
+        toast("Error: " + e.message);
+      }
+    }
+
+    function debouncedSearch() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runSearch, 250);
+    }
+
+    async function runSearch() {
+      const q = document.getElementById("searchInput").value.trim();
+      try {
+        if (!q) return refreshAll();
+        const data = await api("/api/admin/security/search?q=" + encodeURIComponent(q));
+        renderUsers(data.results || []);
+      } catch (e) {
+        toast("Search failed: " + e.message);
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function fmtSec(sec) {
+      if (!sec) return "—";
+      try { return new Date(sec * 1000).toLocaleString(); } catch { return String(sec); }
+    }
+
+    function fmtAgo(sec) {
+      if (!sec) return "never";
+      const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(sec));
+      if (diff < 60) return `${diff}s ago`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return `${Math.floor(diff / 86400)}d ago`;
+    }
+
+    function renderPlaytime(u) {
+      const total = Number(u.playtime_total_secs || 0);
+      const bySrv = u.playtime_by_server && typeof u.playtime_by_server === "object" ? u.playtime_by_server : {};
+      const entries = Object.entries(bySrv)
+        .filter(([, v]) => Number(v || 0) >= 0)
+        .sort((a, b) => Number(b[1] || 0) - Number(a[1] || 0));
+      const rows = entries.slice(0, 5).map(([srv, secs]) =>
+        `<div class="srv-time-row"><span class="srv-time-name" title="${esc(srv)}">${esc(srv)}</span><span class="srv-time-val">${fmtDuration(secs)}</span></div>`
+      ).join("");
+      const more = entries.length > 5 ? `<div class="muted">+${entries.length - 5} more server(s)</div>` : "";
+      return `
+        <div class="playtime-total">⏱ ${fmtDuration(total)}</div>
+        ${rows ? `<div class="srv-time-list">${rows}${more}</div>` : '<div class="muted">No server breakdown yet</div>'}
+      `;
+    }
+
+    function renderUsers(list) {
+      const onlineCount = list.filter(isUserOnline).length;
+      document.getElementById("resultCount").textContent = `${onlineCount} online / ${list.length} users • auto-offline > 150s`;
+      const tb = document.getElementById("usersBody");
+      if (!list.length) {
+        tb.innerHTML = '<tr><td colspan="5" class="muted">No matching launcher users found.</td></tr>';
+        return;
+      }
+      tb.innerHTML = list.map(u => {
+        const online = isUserOnline(u);
+        const banned = !!u.launcher_disabled;
+        const lastTs = Math.max(Number(u.last_heartbeat_ts || 0), Number(u.last_active_ping || 0));
+        const presencePill = online
+          ? '<span class="pill pill-online"><span class="dot"></span>ONLINE</span>'
+          : '<span class="pill pill-offline"><span class="dot"></span>OFFLINE</span>';
+        const statusPill = banned
+          ? '<span class="pill pill-red">DISABLED / HWID BANNED</span>'
+          : (u.watchlist ? '<span class="pill pill-gold">WATCHLIST</span>' : '<span class="pill pill-green">ACTIVE</span>');
+        const intPill = u.integrity_status === "OFFICIAL_VERIFIED"
+          ? '<span class="pill pill-cyan">OFFICIAL_VERIFIED</span>'
+          : `<span class="pill pill-red">${esc(u.integrity_status || "UNKNOWN")}</span>`;
+        const servers = (u.recent_servers || []).slice(0, 3).map(s =>
+          `<div>${esc(s.server_name || s.server_address)} <span class="mono">${esc(s.server_address || "")}</span></div>`
+        ).join("") || `<div class="muted">${esc(u.current_server || "Launcher")}</div>`;
+        const alts = (u.known_alts || []).length
+          ? `<div class="muted">Alts: ${u.known_alts.map(esc).join(", ")}</div>` : "";
+        const dHash = esc(u.device_hash || "");
+        const uname = esc(u.username || "");
+        return `<tr>
+          <td>
+            <div class="player-head"><strong>${uname}</strong>${presencePill}</div>
+            <div class="muted">${esc(u.device_model || "Unknown")} • v${esc(u.version_code || "?")} (${esc(u.launcher_version || "")})</div>
+            <div class="mono">${dHash ? dHash.slice(0, 18) + "…" : "no-hwid"}</div>
+            ${alts}
+          </td>
+          <td>
+            <div class="badge-row">${statusPill} ${intPill}</div>
+            <div class="muted" style="margin-top:4px;">Last seen: ${fmtAgo(lastTs)} (${fmtSec(lastTs)})</div>
+            ${u.require_official_launcher ? '<div class="pill pill-gold" style="margin-top:3px;">Official Required</div>' : ''}
+          </td>
+          <td>${renderPlaytime(u)}</td>
+          <td>${servers}</td>
+          <td>
+            <div class="actions">
+              ${banned
+                ? `<button class="btn-success btn-sm" onclick="unbanUser('${uname}','${dHash}')">Unban</button>`
+                : `<button class="btn-danger btn-sm" onclick="banUser('${uname}','${dHash}')">Disable + HWID Ban + Alts</button>`
+              }
+              <button class="btn-sm" onclick="toggleOfficial('${uname}', ${!u.require_official_launcher})">${u.require_official_launcher ? "Allow 3rd-Party" : "Require Official"}</button>
+              <button class="btn-warn btn-sm" onclick="toggleWatchlist('${uname}', ${!u.watchlist})">${u.watchlist ? "Unwatch" : "Watchlist"}</button>
+              ${dHash ? `<button class="btn-sm" onclick="findAlts('${dHash}')">Find Alts</button>` : ''}
+            </div>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    function renderPolicy(p) {
+      document.getElementById("cfgMinVer").value = p.min_version_code ?? 14;
+      document.getElementById("cfgLatestVer").value = p.latest_version_code ?? 39;
+      document.getElementById("cfgLatestVerName").value = p.latest_version_name || "2.4.0";
+      document.getElementById("cfgDownloadUrl").value = p.apk_download_url || "";
+      document.getElementById("cfgWebhook").value = p.discord_webhook_url || "";
+      document.getElementById("cfgMaint").checked = !!p.maintenance_mode;
+    }
+
+    function renderTampers(list) {
+      const tb = document.getElementById("tamperBody");
+      if (!list.length) {
+        tb.innerHTML = '<tr><td colspan="4" class="muted">No tamper reports recorded.</td></tr>';
+        return;
+      }
+      tb.innerHTML = list.slice(0, 40).map(r => `<tr>
+        <td class="muted">${fmtSec(r.timestamp)}</td>
+        <td><strong>${esc(r.username || "?")}</strong><div class="mono">${esc((r.device_hash || "").slice(0, 16))}…</div></td>
+        <td>${(r.violation_codes || r.tamper_flags || []).map(f => `<span class="pill pill-red">${esc(f)}</span>`).join(" ")}</td>
+        <td class="mono">${r.apk_sha256 ? "apk:" + esc(r.apk_sha256.slice(0,10)) + " " : ""}dex:${esc((r.dex_sha256 || "").slice(0,12))} so:${esc((r.so_sha256 || "").slice(0,12))}</td>
+      </tr>`).join("");
+    }
+
+    let cachedCrashes = [];
+
+    async function loadCrashes() {
+      try {
+        const res = await api("/api/admin/security/crashes");
+        cachedCrashes = res.crashes || [];
+        renderCrashes();
+      } catch (e) {
+        // Ignore if locked
+      }
+    }
+
+    function copyCrashLog(idx) {
+      const c = cachedCrashes[idx];
+      if (!c) return;
+      const full = `Player: ${c.username || "?"}\nDevice: ${c.device_model || "?"} (Android ${c.android_version || "?"}, ${c.total_ram_mb || 0}MB RAM, RSS ${c.rss_mb || 0}MB)\nApp: v${c.app_version || "?"} (code ${c.version_code || 0})\nType: ${c.crash_type || "CRASH"}\nShader: ${c.active_shader || "None"} | Tier: ${c.graphics_tier || "?"}\nSummary: ${c.summary || ""}\n\n${c.log || ""}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(full).then(() => toast("Crash log copied!")).catch(() => toast("Copy failed"));
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = full;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        toast("Crash log copied!");
+      }
+    }
+
+    async function clearCrashes() {
+      if (!confirm("Clear all stored remote crash reports?")) return;
+      try {
+        await api("/api/admin/security/crashes/clear", { method: "POST", body: "{}" });
+        cachedCrashes = [];
+        renderCrashes();
+        toast("All crash reports cleared.");
+      } catch (e) { toast("Clear failed: " + e.message); }
+    }
+
+    function renderCrashes() {
+      const tb = document.getElementById("crashBody");
+      const pill = document.getElementById("crashCountPill");
+      const q = (document.getElementById("crashFilterInput")?.value || "").trim().toLowerCase();
+      if (pill) pill.textContent = String(cachedCrashes.length);
+      const filtered = cachedCrashes.map((c, idx) => ({ c, idx })).filter(({ c }) => {
+        if (!q) return true;
+        return `${c.username || ""} ${c.device_model || ""} ${c.crash_type || ""} ${c.summary || ""} ${c.app_version || ""}`.toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
+        tb.innerHTML = '<tr><td colspan="4" class="muted">No matching crash reports.</td></tr>';
+        return;
+      }
+      tb.innerHTML = filtered.slice(0, 60).map(({ c, idx }) => {
+        const t = c.crash_type || "CRASH";
+        const pillCls = /OOM|LOW_MEMORY/i.test(t) ? "pill-warn" : (/ANR/i.test(t) ? "pill-warn" : "pill-red");
+        const ramInfo = (c.total_ram_mb ? `${c.total_ram_mb}MB` : "?") + (c.rss_mb ? ` (RSS ${c.rss_mb}MB)` : "");
+        return `<tr>
+          <td class="muted" style="white-space:nowrap;">${fmtSec(c.timestamp || c.received_at)}</td>
+          <td>
+            <strong>${esc(c.username || "Unknown")}</strong>
+            <div class="muted" style="font-size:12px;">${esc(c.device_model || "Unknown")}</div>
+            <div class="mono" style="font-size:11px;">Android ${esc(c.android_version || "?")} · RAM ${esc(ramInfo)}</div>
+          </td>
+          <td>
+            <span class="pill ${pillCls}">${esc(t)}</span>
+            <div class="mono" style="font-size:11px;margin-top:4px;">v${esc(c.app_version || "?")} (${esc(c.version_code || 0)})</div>
+            <div class="muted" style="font-size:11px;">Shader: ${esc(c.active_shader || "None")}</div>
+          </td>
+          <td style="min-width:260px;">
+            <div style="font-size:12px;margin-bottom:6px;word-break:break-word;">${esc(c.summary || "(No summary)")}</div>
+            <details style="margin-bottom:6px;">
+              <summary style="cursor:pointer;color:var(--cyan);font-size:12px;">View Full Log (${(c.log || "").length} chars)</summary>
+              <pre style="white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;background:#020617;border:1px solid #1e293b;border-radius:8px;padding:8px;font-size:11px;margin-top:6px;">${esc(c.log || "(empty)")}</pre>
+            </details>
+            <button class="btn-sm btn-cyan" onclick="copyCrashLog(${idx})">📋 Copy Full Crash Log</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function banUser(username, deviceHash) {
+      const reason = prompt("Reason for Disable + HWID Ban + Linked Alts:", "Tampering / Cheating detected");
+      if (reason === null) return;
+      try {
+        await api("/api/admin/security/ban", {
+          method: "POST",
+          body: JSON.stringify({ username, device_hash: deviceHash, ban_reason: reason, ban_linked_alts: true })
+        });
+        toast("Disabled launcher & HWID banned " + username + " (+ linked alts)");
+        refreshAll();
+      } catch (e) { toast("Ban failed: " + e.message); }
+    }
+
+    async function unbanUser(username, deviceHash) {
+      try {
+        await api("/api/admin/security/unban", {
+          method: "POST",
+          body: JSON.stringify({ username, device_hash: deviceHash })
+        });
+        toast("Unbanned " + username);
+        refreshAll();
+      } catch (e) { toast("Unban failed: " + e.message); }
+    }
+
+    async function toggleOfficial(username, enabled) {
+      try {
+        await api("/api/admin/security/require-official", {
+          method: "POST",
+          body: JSON.stringify({ username, enabled })
+        });
+        toast(enabled ? "Required official launcher for " + username : "Allowed 3rd-party for " + username);
+        refreshAll();
+      } catch (e) { toast("Error: " + e.message); }
+    }
+
+    async function toggleWatchlist(username, enabled) {
+      try {
+        await api("/api/admin/security/watchlist", {
+          method: "POST",
+          body: JSON.stringify({ username, enabled })
+        });
+        toast(enabled ? "Watchlisted " + username : "Removed from watchlist");
+        refreshAll();
+      } catch (e) { toast("Error: " + e.message); }
+    }
+
+    async function findAlts(deviceHash) {
+      document.getElementById("searchInput").value = deviceHash;
+      await runSearch();
+    }
+
+    async function saveConfig() {
+      try {
+        await api("/api/admin/security/config", {
+          method: "POST",
+          body: JSON.stringify({
+            min_version_code: Number(document.getElementById("cfgMinVer").value || 14),
+            latest_version_code: Number(document.getElementById("cfgLatestVer").value || 29),
+            latest_version_name: document.getElementById("cfgLatestVerName").value.trim(),
+            apk_download_url: document.getElementById("cfgDownloadUrl").value.trim(),
+            discord_webhook_url: document.getElementById("cfgWebhook").value.trim(),
+            maintenance_mode: document.getElementById("cfgMaint").checked
+          })
+        });
+        toast("Version kill-switch & policy saved!");
+        refreshAll();
+      } catch (e) { toast("Save failed: " + e.message); }
+    }
+
+    if (sessionStorage.getItem("fsmp_admin_pass") || getParentPin()) {
+      if (sessionStorage.getItem("fsmp_admin_pass")) {
+        document.getElementById("adminPass").value = sessionStorage.getItem("fsmp_admin_pass");
+      }
+      refreshAll();
+    }
+  </script>
+</body>
+</html>
