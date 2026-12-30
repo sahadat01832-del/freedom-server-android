@@ -144,6 +144,7 @@ class ServerForegroundService : Service() {
                     // Node: keep the CPU awake while idle so the outbound agent keeps polling.
                     // Released only when the system stops the service.
                     acquireWakeLock()
+                    ServerController.ensureTunnelAgentRunning(applicationContext)
                 } else {
                     if (st.runState == ServerRunState.SLEEPING) {
                         releaseWakeLock()

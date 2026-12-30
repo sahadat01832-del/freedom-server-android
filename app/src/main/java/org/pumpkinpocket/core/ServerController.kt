@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.pumpkinpocket.root.RootBoostController
@@ -85,6 +87,7 @@ object ServerController {
     @Volatile private var lastFeaturesFetchMs: Long = 0L
     private var tunnelJob: Job? = null
     private val tunnelResponses = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    private val tunnelWake = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var githubHubUrls: List<String> = emptyList()
 
     // Hybrid Auto-Scale hysteresis state (used ONLY when perfMode == "auto")
@@ -449,6 +452,13 @@ object ServerController {
     // --- Outbound node agent (node flavor only) ------------------------------
     // Dials the main hub's public /api/security/tunnel-sync. Failures are silent:
     // node UI, logs, notifications and status must never mention a hub or tunnel.
+    fun ensureTunnelAgentRunning(context: Context) {
+        if (!AppRole.isNode) return
+        if (tunnelJob?.isActive != true) {
+            startTunnelAgent(context.applicationContext)
+        }
+    }
+
     private fun startTunnelAgent(context: Context) {
         if (!AppRole.isNode) return
         if (tunnelJob?.isActive == true) return
@@ -462,48 +472,58 @@ object ServerController {
                 if (cached.isNotBlank()) githubHubUrls = HubAddressResolver.parseHubUrls(JSONObject().put("hub_urls", JSONArray(cached)).toString())
             } catch (_: Exception) {}
             while (isActive) {
-                val s = _uiState.value.settings
-                val override = prefs.getString("resolved_hub_url", "").orEmpty()
-                val candidates = HubAddressResolver.candidates(
-                    workingOverride = override,
-                    configured = s.clusterMainUrl,
-                    baked = AppRole.bakedMainUrl,
-                    githubUrls = githubHubUrls
-                )
-                if (candidates.isEmpty()) {
-                    delay(3000L)
-                    continue
-                }
-                val secret = s.clusterSecret.trim().ifBlank { AppRole.bakedTunnelSecret.trim() }
-                var workingUrl: String? = null
-                for (url in candidates) {
-                    if (!isActive) break
-                    if (tunnelSyncOnce(context, s, url, secret)) {
-                        workingUrl = url
-                        break
+                try {
+                    val s = _uiState.value.settings
+                    val override = prefs.getString("resolved_hub_url", "").orEmpty()
+                    val candidates = HubAddressResolver.candidates(
+                        workingOverride = override,
+                        configured = s.clusterMainUrl,
+                        baked = AppRole.bakedMainUrl,
+                        githubUrls = githubHubUrls
+                    )
+                    if (candidates.isEmpty()) {
+                        delay(3000L)
+                        continue
                     }
-                }
-                if (workingUrl != null) {
-                    failStreak = 0
-                    consecutiveFails = 0
-                    val isPrimary = workingUrl == s.clusterMainUrl.trim().trimEnd('/') ||
-                        workingUrl == AppRole.bakedMainUrl.trim().trimEnd('/')
-                    prefs.edit().putString("resolved_hub_url", if (isPrimary) "" else workingUrl).apply()
-                    delay(1000L)
-                } else {
-                    failStreak = (failStreak + 1).coerceAtMost(4)
-                    consecutiveFails++
-                    val now = System.currentTimeMillis()
-                    if (consecutiveFails >= 3 && now - lastGithubFetchMs > 10 * 60_000L) {
-                        lastGithubFetchMs = now
-                        val fetched = fetchGithubHubUrls()
-                        if (fetched.isNotEmpty()) {
-                            githubHubUrls = fetched
-                            prefs.edit().putString("github_hub_urls", JSONArray(fetched).toString()).apply()
-                            consecutiveFails = 0
+                    val secret = s.clusterSecret.trim().ifBlank { AppRole.bakedTunnelSecret.trim() }
+                    var workingUrl: String? = null
+                    for (url in candidates) {
+                        if (!isActive) break
+                        if (tunnelSyncOnce(context, s, url, secret)) {
+                            workingUrl = url
+                            break
                         }
                     }
-                    delay(1000L shl failStreak)
+                    if (workingUrl != null) {
+                        failStreak = 0
+                        consecutiveFails = 0
+                        val isPrimary = workingUrl == s.clusterMainUrl.trim().trimEnd('/') ||
+                            workingUrl == AppRole.bakedMainUrl.trim().trimEnd('/')
+                        prefs.edit().putString("resolved_hub_url", if (isPrimary) "" else workingUrl).apply()
+                        if (tunnelResponses.isNotEmpty()) {
+                            delay(40L)
+                        } else {
+                            withTimeoutOrNull(800L) { tunnelWake.receive() }
+                        }
+                    } else {
+                        failStreak = (failStreak + 1).coerceAtMost(3)
+                        consecutiveFails++
+                        val now = System.currentTimeMillis()
+                        if (consecutiveFails >= 3 && now - lastGithubFetchMs > 2 * 60_000L) {
+                            lastGithubFetchMs = now
+                            val fetched = fetchGithubHubUrls()
+                            if (fetched.isNotEmpty()) {
+                                githubHubUrls = fetched
+                                prefs.edit().putString("github_hub_urls", JSONArray(fetched).toString()).apply()
+                                consecutiveFails = 0
+                            }
+                        }
+                        delay(1000L shl failStreak)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    delay(2000L)
                 }
             }
         }
@@ -557,8 +577,9 @@ object ServerController {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
-                connectTimeout = 8000
-                readTimeout = 30000
+                connectTimeout = 4000
+                readTimeout = 8000
+                setRequestProperty("Connection", "close")
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("X-Tunnel-Secret", secret)
                 setRequestProperty("X-Node-Id", nodeId)
@@ -575,9 +596,11 @@ object ServerController {
             if (requests != null) {
                 for (i in 0 until requests.length()) {
                     val req = requests.optJSONObject(i) ?: continue
-                    try {
-                        executeTunnelRequest(context, req)
-                    } catch (_: Exception) {
+                    scope.launch {
+                        try {
+                            executeTunnelRequest(context, req)
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }
@@ -712,6 +735,7 @@ object ServerController {
         while (tunnelResponses.size > 50) {
             tunnelResponses.poll()
         }
+        tunnelWake.trySend(Unit)
     }
 
     private fun executeTunnelRequest(context: Context, req: JSONObject) {
@@ -740,9 +764,10 @@ object ServerController {
             }
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 5000
-                readTimeout = 60_000
+                connectTimeout = 4000
+                readTimeout = 30_000
                 instanceFollowRedirects = false
+                setRequestProperty("Connection", "close")
             }
             // Auto-auth: only requests delivered inside this secret-authenticated
             // hub tunnel poll reach this point. Inject this node's local agent
@@ -797,6 +822,7 @@ object ServerController {
         while (tunnelResponses.size > 50) {
             tunnelResponses.poll()
         }
+        tunnelWake.trySend(Unit)
     }
 
     private fun isAppInForeground(): Boolean {

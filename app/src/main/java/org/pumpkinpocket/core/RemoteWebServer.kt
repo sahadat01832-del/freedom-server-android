@@ -2331,9 +2331,14 @@ class RemoteWebServer(
             }
             "GET /api/auth/session" -> {
                 val session = sessionStore.validate(rawSessionCookie(headers))
+                val agentSecret = agentSecretProvider().trim()
+                val agentHeader = headers["x-pocket-agent"]?.trim().orEmpty()
+                val agentAuthed = agentSecret.isNotEmpty() && constantTimeEquals(agentHeader, agentSecret)
                 val obj = JSONObject().put("ok", true)
                 if (session != null) {
                     obj.put("authed", true).put("role", session.role).put("name", session.name)
+                } else if (agentAuthed) {
+                    obj.put("authed", true).put("role", "owner").put("name", "Owner")
                 } else {
                     obj.put("authed", false)
                 }

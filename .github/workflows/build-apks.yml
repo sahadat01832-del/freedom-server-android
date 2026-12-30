@@ -25,14 +25,17 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "platforms;android-35" "build-tools;35.0.0" "build-tools;36.0.0" >/dev/null
 
       - name: Fetch native engines
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          base="https://github.com/sahadat01832-del/freedom-server-android/releases/download/native-v0.4.0"
+          mkdir -p /tmp/native-dl
+          gh release download native-v0.4.0 -R sahadat01832-del/freedom-server-android -D /tmp/native-dl
           for abi in arm64-v8a armeabi-v7a; do
             mkdir -p "app/src/main/jniLibs/$abi"
-            curl -fsSL -o "app/src/main/jniLibs/$abi/libpumpkin.so" "$base/libpumpkin-$abi.so"
-            curl -fsSL -o "app/src/main/jniLibs/$abi/libplayit.so" "$base/libplayit-$abi.so"
-            curl -fsSL -o "app/src/main/jniLibs/$abi/libpocket_core.so" "$base/libpocket_core-$abi.so"
+            cp -f "/tmp/native-dl/libpumpkin-$abi.so" "app/src/main/jniLibs/$abi/libpumpkin.so"
+            cp -f "/tmp/native-dl/libplayit-$abi.so" "app/src/main/jniLibs/$abi/libplayit.so"
+            cp -f "/tmp/native-dl/libpocket_core-$abi.so" "app/src/main/jniLibs/$abi/libpocket_core.so"
             chmod +x "app/src/main/jniLibs/$abi/"*.so
           done
           ls -lh app/src/main/jniLibs/*/*
@@ -77,10 +80,10 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           find app/build/outputs/apk -name '*.apk' -print
-          cp app/build/outputs/apk/hubArm64/release/*.apk dist/FreedomServer-Hub-arm64-v0.4.0.apk
-          cp app/build/outputs/apk/nodeArm64/release/*.apk dist/FreedomServer-Node-arm64-v0.4.0.apk
-          cp app/build/outputs/apk/hubArmv7/release/*.apk dist/FreedomServer-Hub-armv7-v0.4.0.apk
-          cp app/build/outputs/apk/nodeArmv7/release/*.apk dist/FreedomServer-Node-armv7-v0.4.0.apk
+          cp app/build/outputs/apk/hubArm64/release/*.apk dist/FreedomServer-Hub-arm64-v0.4.1.apk
+          cp app/build/outputs/apk/nodeArm64/release/*.apk dist/FreedomServer-Node-arm64-v0.4.1.apk
+          cp app/build/outputs/apk/hubArmv7/release/*.apk dist/FreedomServer-Hub-armv7-v0.4.1.apk
+          cp app/build/outputs/apk/nodeArmv7/release/*.apk dist/FreedomServer-Node-armv7-v0.4.1.apk
           ls -lh dist
 
       - name: Upload APKs
