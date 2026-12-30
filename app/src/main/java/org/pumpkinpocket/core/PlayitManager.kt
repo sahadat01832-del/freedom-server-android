@@ -40,7 +40,9 @@ class PlayitManager(
     private val active = AtomicBoolean(false)
     private val claimActive = AtomicBoolean(false)
     private val claimGeneration = AtomicLong(0)
+    private val supervisorGeneration = AtomicLong(0)
     private val nextReqId = AtomicLong(1)
+    private val startLock = Any()
     @Volatile private var process: Process? = null
     @Volatile private var stdinWriter: BufferedWriter? = null
     @Volatile private var state = PlayitTelemetry()
@@ -50,7 +52,14 @@ class PlayitManager(
     fun current(): PlayitTelemetry = state
 
     fun start(context: Context, javaPort: Int, bedrockPort: Int) {
-        if (active.getAndSet(true)) return
+        val gen: Long
+        synchronized(startLock) {
+            if (active.getAndSet(true)) return
+            gen = supervisorGeneration.incrementAndGet()
+            try { process?.destroyForcibly() } catch (_: Exception) {}
+            process = null
+            stdinWriter = null
+        }
         val appCtx = context.applicationContext
         val binary = File(appCtx.applicationInfo.nativeLibraryDir, "libplayit.so")
         if (!binary.exists() || !binary.canExecute()) {
@@ -69,10 +78,11 @@ class PlayitManager(
 
         Thread({
             var backoffMs = 2000L
-            while (active.get()) {
+            while (active.get() && supervisorGeneration.get() == gen) {
+                var proc: Process? = null
                 try {
                     updateState(state.copy(running = true, status = "Starting Playit agent..."))
-                    val proc = ProcessBuilder(
+                    proc = ProcessBuilder(
                         binary.absolutePath,
                         "--ipc", "stdio",
                         "--secret-path", secretFile.absolutePath,
@@ -81,13 +91,21 @@ class PlayitManager(
                         .directory(appCtx.filesDir)
                         .redirectErrorStream(false)
                         .start()
-                    process = proc
-                    stdinWriter = BufferedWriter(OutputStreamWriter(proc.outputStream))
+                    synchronized(startLock) {
+                        if (!active.get() || supervisorGeneration.get() != gen) {
+                            try { proc.destroyForcibly() } catch (_: Exception) {}
+                            return@Thread
+                        }
+                        process = proc
+                        stdinWriter = BufferedWriter(OutputStreamWriter(proc.outputStream))
+                    }
 
+                    val activeProc = proc
                     Thread({
                         try {
-                            proc.errorStream.bufferedReader().useLines { lines ->
+                            activeProc.errorStream.bufferedReader().useLines { lines ->
                                 lines.forEach {
+                                    if (supervisorGeneration.get() != gen) return@forEach
                                     appendLog(it)
                                     if (it.contains("Waiting for frontend secret provisioning", ignoreCase = true)) {
                                         startClaimFlow()
@@ -107,39 +125,53 @@ class PlayitManager(
                     backoffMs = 2000L
                     proc.inputStream.bufferedReader().useLines { lines ->
                         lines.forEach { line ->
+                            if (supervisorGeneration.get() != gen) return@forEach
                             handleIpcLine(line, javaPort, bedrockPort)
                         }
                     }
                     proc.waitFor()
                 } catch (e: Exception) {
-                    appendLog("Playit error: ${e.message}")
-                    updateState(state.copy(status = "Error: ${e.message}"))
+                    if (supervisorGeneration.get() == gen) {
+                        appendLog("Playit error: ${e.message}")
+                        updateState(state.copy(status = "Error: ${e.message}"))
+                    }
                 } finally {
-                    stdinWriter = null
-                    process = null
+                    try { proc?.destroyForcibly() } catch (_: Exception) {}
+                    synchronized(startLock) {
+                        if (process === proc) {
+                            stdinWriter = null
+                            process = null
+                        }
+                    }
                 }
 
-                if (active.get()) {
+                if (active.get() && supervisorGeneration.get() == gen) {
                     updateState(state.copy(running = false, status = "Reconnecting in ${backoffMs / 1000}s..."))
                     try { Thread.sleep(backoffMs) } catch (_: InterruptedException) {}
                     backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
                 }
             }
-            updateState(state.copy(running = false, status = "Stopped"))
+            if (supervisorGeneration.get() == gen) {
+                updateState(state.copy(running = false, status = "Stopped"))
+            }
         }, "Playit-Supervisor").apply { isDaemon = true }.start()
     }
 
     fun stop() {
-        active.set(false)
-        claimGeneration.incrementAndGet()
-        claimActive.set(false)
-        try {
-            sendIpc("""{"type":"stop"}""")
-            stdinWriter?.close()
-        } catch (_: Exception) {}
-        try { process?.destroy() } catch (_: Exception) {}
-        process = null
-        stdinWriter = null
+        synchronized(startLock) {
+            active.set(false)
+            supervisorGeneration.incrementAndGet()
+            claimGeneration.incrementAndGet()
+            claimActive.set(false)
+            try {
+                sendIpc("""{"type":"stop"}""")
+                stdinWriter?.close()
+            } catch (_: Exception) {}
+            try { process?.destroy() } catch (_: Exception) {}
+            try { process?.destroyForcibly() } catch (_: Exception) {}
+            process = null
+            stdinWriter = null
+        }
         updateState(state.copy(running = false, status = "Stopped"))
     }
 

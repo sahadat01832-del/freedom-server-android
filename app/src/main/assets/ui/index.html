@@ -988,7 +988,9 @@ function openTab(name, btn){
   if(name==="packs") loadPacks();
   if(name==="log") loadFullLog();
   if(name==="staff") loadStaff();
+  //HUBONLY-START
   if(name==="nodes") loadTunnelNodes();
+  //HUBONLY-END
 }
 function openPlayerSub(sub, btn){
   document.querySelectorAll("[id^='psub-']").forEach(e=>e.classList.add("hide"));
@@ -1293,15 +1295,11 @@ async function refresh(){
         b.style.display=any?"":"none";
       });
     }
+    //HUBONLY-START
     const isHubRole = d.app_role==="hub";
     const tnPill=document.querySelector('.pill-tab[data-tab="nodes"]');
     if(tnPill) tnPill.style.display = isHubRole ? "" : "none";
-    if(d.app_role==="node"){
-      const secNav=document.querySelector('.navbtn[data-section="security"]');
-      if(secNav) secNav.style.display="none";
-      const secEl=document.getElementById("sec-security");
-      if(secEl){ const wasActive=secEl.classList.contains("active"); secEl.style.display="none"; if(wasActive) openSection("home"); }
-    }
+    //HUBONLY-END
     if(!aiConfig && document.getElementById("tab-ai")?.classList.contains("active")) loadAi();
     const wdTxt=document.getElementById("wdStatusTxt");
     if(wdTxt){
@@ -2356,7 +2354,9 @@ window.addEventListener("hashchange", applyHashRoute);
 })();
 applyHashRoute();
 setInterval(refresh, 3000);
+//HUBONLY-START
 setInterval(()=>{ const p=document.getElementById("tab-nodes"); if(p && p.classList.contains("active") && isAuthed()) loadTunnelNodes(); }, 5000);
+//HUBONLY-END
 </script>
 </body>
 </html>

@@ -459,6 +459,11 @@ object ServerController {
         }
     }
 
+    fun wakeTunnelAgent() {
+        if (!AppRole.isNode) return
+        tunnelWake.trySend(Unit)
+    }
+
     private fun startTunnelAgent(context: Context) {
         if (!AppRole.isNode) return
         if (tunnelJob?.isActive == true) return
@@ -836,19 +841,27 @@ object ServerController {
         }
     }
 
-    /** Removes hub/launcher-only sections from the panel HTML before a node serves it. */
+    /** Removes hub/launcher-only tabs & JS from the panel HTML before a node serves it, keeping Staff Access and Playit.gg intact. */
     private fun sanitizeUiForNode(html: String): String {
         var out = html
         try {
-            val secStart = out.indexOf("<section id=\"sec-security\"")
-            val mainEnd = out.indexOf("</main>")
-            if (secStart >= 0 && mainEnd > secStart) {
-                out = out.substring(0, secStart) + out.substring(mainEnd)
-            }
-            out = Regex("<button class=\"navbtn\"[^>]*data-section=\"security\"[\\s\\S]*?</button>").replace(out, "")
-            val hubJsStart = out.indexOf("//HUBONLY-START")
-            val hubJsEnd = out.indexOf("//HUBONLY-END")
-            if (hubJsStart >= 0 && hubJsEnd > hubJsStart) {
+            out = Regex("<button class=\"pill-tab\"[^>]*data-tab=\"security\"[\\s\\S]*?</button>\\s*").replace(out, "")
+            out = Regex("<button class=\"pill-tab\"[^>]*data-tab=\"nodes\"[\\s\\S]*?</button>\\s*").replace(out, "")
+            out = Regex("<section id=\"tab-security\"[\\s\\S]*?</section>\\s*").replace(out, "")
+            out = Regex("<section id=\"tab-nodes\"[\\s\\S]*?</section>\\s*").replace(out, "")
+            out = out.replace(
+                "<span class=\"ni\">🛡️</span><span class=\"nav-lbl\">Security &amp; Staff</span>",
+                "<span class=\"ni\">🔐</span><span class=\"nav-lbl\">Staff &amp; Playit</span>"
+            )
+            out = out.replace(
+                "<span class=\"ni\">🛡️</span><span class=\"nav-lbl\">Security</span>",
+                "<span class=\"ni\">🔐</span><span class=\"nav-lbl\">Access</span>"
+            )
+            while (true) {
+                val hubJsStart = out.indexOf("//HUBONLY-START")
+                if (hubJsStart < 0) break
+                val hubJsEnd = out.indexOf("//HUBONLY-END", hubJsStart)
+                if (hubJsEnd < 0) break
                 out = out.substring(0, hubJsStart) + out.substring(hubJsEnd + "//HUBONLY-END".length)
             }
         } catch (_: Exception) {
