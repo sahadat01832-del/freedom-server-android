@@ -1,5 +1,7 @@
 package org.pumpkinpocket.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,25 +17,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BatteryAlert
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +41,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,10 +65,12 @@ import org.pumpkinpocket.core.PumpkinSettings
 import org.pumpkinpocket.core.ServerRunState
 import org.pumpkinpocket.core.ThermalState
 import org.pumpkinpocket.ui.theme.CardDark
+import org.pumpkinpocket.ui.theme.CardRaised
 import org.pumpkinpocket.ui.theme.PumpkinAmber
 import org.pumpkinpocket.ui.theme.PumpkinOrange
 import org.pumpkinpocket.ui.theme.StatusGreen
 import org.pumpkinpocket.ui.theme.StatusRed
+import org.pumpkinpocket.ui.theme.TextPrimary
 import org.pumpkinpocket.ui.theme.TextSecondary
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -102,7 +105,6 @@ fun DashboardScreen(
 ) {
     var broadcast by remember { mutableStateOf("") }
 
-    // World Pre-Generator local controls (synced with persisted settings)
     var pgDim by remember { mutableStateOf(state.settings.pregenDimension) }
     var pgCenterX by remember { mutableStateOf(state.settings.pregenCenterX.toString()) }
     var pgCenterZ by remember { mutableStateOf(state.settings.pregenCenterZ.toString()) }
@@ -128,109 +130,254 @@ fun DashboardScreen(
     val effectiveCx = pgCenterX.toIntOrNull() ?: 0
     val effectiveCz = pgCenterZ.toIntOrNull() ?: 0
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+    // Smooth TPS bar (cheap single float animation, only visible card recomposes).
+    val tpsFraction by animateFloatAsState(
+        targetValue = (state.tps / 20f).coerceIn(0f, 1f),
+        animationSpec = tween(600),
+        label = "tps"
+    )
+
+    // LazyColumn keeps off-screen cards out of composition, which removes most
+    // jank on low-end phones while telemetry updates every second.
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // --- Header & Power Controls ---
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardDark),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+        item(key = "hero") {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(statusColor))
-                            Text("Freedom Server v0.3.4", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Freedom Server",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp
+                            )
+                            Text(
+                                "${state.runState.name} · ${state.deviceAbi} · ${state.binarySource}",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
                         }
+                        IconButton(onClick = onOpenLiveWebUi) {
+                            Icon(
+                                Icons.Rounded.OpenInBrowser,
+                                contentDescription = "Live Web UI",
+                                tint = StatusGreen
+                            )
+                        }
+                        IconButton(onClick = onOpenWizard) {
+                            Icon(
+                                Icons.Rounded.Tune,
+                                contentDescription = "Setup Wizard",
+                                tint = PumpkinAmber
+                            )
+                        }
+                    }
+
+                    if (!state.engineAvailable) {
                         Text(
-                            "${state.runState.name} • ${state.binarySource} • ${state.deviceAbi}",
-                            color = TextSecondary,
+                            "libpumpkin.so is missing for ${state.deviceAbi}.",
+                            color = StatusRed,
                             fontSize = 12.sp
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onOpenLiveWebUi) {
-                            Icon(Icons.Default.OpenInBrowser, contentDescription = "Live Web UI", tint = StatusGreen)
-                        }
-                        IconButton(onClick = onOpenWizard) {
-                            Icon(Icons.Default.Tune, contentDescription = "Setup Wizard", tint = PumpkinAmber)
-                        }
-                    }
-                }
 
-                if (!state.engineAvailable) {
-                    Text(
-                        "Warning: libpumpkin.so missing for ${state.deviceAbi}.",
-                        color = StatusRed,
-                        fontSize = 12.sp
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (!running) {
-                        Button(
-                            onClick = onStart,
-                            modifier = Modifier.weight(1f),
-                            enabled = state.engineAvailable,
-                            colors = ButtonDefaults.buttonColors(containerColor = PumpkinOrange)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.size(4.dp))
-                            Text("Start")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!running) {
+                            Button(
+                                onClick = onStart,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                enabled = state.engineAvailable,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PumpkinOrange,
+                                    contentColor = Color(0xFF1B0E04)
+                                )
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.size(4.dp))
+                                Text("Start", fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = onStop,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = StatusRed)
+                            ) {
+                                Icon(Icons.Rounded.Stop, contentDescription = null)
+                                Spacer(Modifier.size(4.dp))
+                                Text("Stop", fontWeight = FontWeight.Bold)
+                            }
                         }
-                    } else {
-                        Button(
-                            onClick = onStop,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusRed)
+                        OutlinedButton(
+                            onClick = onRestart,
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Icon(Icons.Default.Stop, contentDescription = null)
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
                             Spacer(Modifier.size(4.dp))
-                            Text("Stop")
+                            Text("Restart")
                         }
-                    }
-                    OutlinedButton(onClick = onRestart, modifier = Modifier.weight(0.75f)) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(4.dp))
-                        Text("Restart")
-                    }
-                    OutlinedButton(onClick = onSaveWorld) {
-                        Icon(Icons.Default.Save, contentDescription = "Save", modifier = Modifier.size(16.dp))
+                        OutlinedButton(
+                            onClick = onSaveWorld,
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Save,
+                                contentDescription = "Save world",
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // --- Owner Account 1-Tap Approval Banner ---
-        if (state.pendingOwners.isNotEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2B2114)),
-                shape = RoundedCornerShape(14.dp),
+        item(key = "telemetry") {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = PumpkinAmber)
-                        Text("Owner Login Approval Needed", fontWeight = FontWeight.Bold, color = PumpkinAmber)
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Performance",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        val isAuto = state.settings.perfMode == "auto"
+                        Text(
+                            if (isAuto) "AUTO-SCALE" else "FIXED",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isAuto) Color(0xFF06251A) else TextSecondary,
+                            modifier = Modifier
+                                .background(
+                                    if (isAuto) StatusGreen else CardRaised,
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
-                    state.pendingOwners.forEach { req ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${req.username} tried to join from ${req.ip}", fontSize = 13.sp)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(
+                        progress = { tpsFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = if (state.tps >= 18f) StatusGreen else PumpkinAmber,
+                        trackColor = CardRaised
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricTile("TPS", String.format("%.1f", state.tps), if (state.tps >= 18f) StatusGreen else PumpkinAmber, Modifier.weight(1f))
+                        MetricTile("MSPT", String.format("%.1f ms", state.mspt), if (state.mspt <= 50f) StatusGreen else StatusRed, Modifier.weight(1f))
+                        MetricTile("Players", "${state.onlinePlayers}/${state.settings.maxPlayers}", TextPrimary, Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricTile("RAM", "${state.serverRssMb} / ${state.ramAvailableMb} MB", if (state.ramAvailableMb >= 400) TextPrimary else StatusRed, Modifier.weight(1f))
+                        val tColor = when (state.thermalState) {
+                            ThermalState.NOMINAL -> StatusGreen
+                            ThermalState.MODERATE -> PumpkinAmber
+                            ThermalState.SEVERE, ThermalState.CRITICAL -> StatusRed
+                        }
+                        MetricTile("Temp / CPU", "${state.batteryTempC.toInt()}°C · ${state.cpuLoadPercent.toInt()}%", tColor, Modifier.weight(1f))
+                    }
+                    Text(
+                        "view ${state.effectiveViewDistance} · sim ${state.effectiveSimulationDistance} · mobs ${state.effectiveMobCap} · " +
+                            "EAR ${if (state.settings.earEnabled) "${state.settings.earActivationRange}m" else "off"} · " +
+                            "X-ray ${if (state.settings.antiXrayEnabled) "on" else "off"}",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        if (state.pendingOwners.isNotEmpty()) {
+            item(key = "owners") {
+                Surface(
+                    color = Color(0xFF241A0F),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Security, contentDescription = null, tint = PumpkinAmber)
+                            Text(
+                                "Owner Login Approval",
+                                fontWeight = FontWeight.Bold,
+                                color = PumpkinAmber,
+                                fontSize = 14.sp
+                            )
+                        }
+                        state.pendingOwners.forEach { req ->
+                            Text(
+                                "${req.username} from ${req.ip}",
+                                color = TextPrimary,
+                                fontSize = 13.sp
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Button(
                                     onClick = { onOwnerAction(req.username, true, false) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = StatusGreen)
-                                ) { Text("Approve", color = Color.Black) }
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = StatusGreen,
+                                        contentColor = Color(0xFF06251A)
+                                    )
+                                ) { Text("Approve") }
                                 OutlinedButton(onClick = { onOwnerAction(req.username, false, false) }) {
                                     Text("Deny")
                                 }
@@ -244,346 +391,376 @@ fun DashboardScreen(
             }
         }
 
-        // --- Battery Optimization Whitelist Prompt ---
         if (!state.batteryOptIgnored) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1D1E)),
-                shape = RoundedCornerShape(14.dp),
+            item(key = "battery") {
+                Surface(
+                    color = Color(0xFF221518),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.BatteryAlert, contentDescription = null, tint = PumpkinAmber)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Battery optimization is on",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = TextPrimary
+                            )
+                            Text(
+                                "Samsung One UI can pause the server in the background.",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Button(
+                            onClick = onRequestBatteryOpt,
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Allow", fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
+
+        item(key = "playit") {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.BatteryAlert, contentDescription = null, tint = PumpkinAmber)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Battery Optimization Active", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            "Samsung One UI may pause or kill background servers. Whitelist Freedom Server.",
-                            color = TextSecondary,
+                            "Cross-Play Addresses",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            state.playit.status,
+                            color = if (state.playit.running) StatusGreen else TextSecondary,
                             fontSize = 11.sp
                         )
                     }
-                    Button(onClick = onRequestBatteryOpt) { Text("Allow", fontSize = 12.sp) }
-                }
-            }
-        }
-
-        // --- Playit.gg Dual Free Tunnels ---
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardDark),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Playit.gg Public Cross-Play", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(
-                        state.playit.status,
-                        color = if (state.playit.running) StatusGreen else TextSecondary,
-                        fontSize = 12.sp
+                    AddressRow(
+                        label = "Java · TCP ${state.settings.javaPort}",
+                        value = state.playit.javaPublicAddress.ifBlank { "Waiting for tunnel..." },
+                        copyEnabled = state.playit.javaPublicAddress.isNotBlank(),
+                        onCopy = { onCopyText("Java Address", state.playit.javaPublicAddress) }
                     )
-                }
-
-                AddressRow(
-                    label = "Java (TCP → :${state.settings.javaPort})",
-                    value = state.playit.javaPublicAddress.ifBlank { "Waiting for tunnel..." },
-                    copyEnabled = state.playit.javaPublicAddress.isNotBlank(),
-                    onCopy = { onCopyText("Java Address", state.playit.javaPublicAddress) }
-                )
-                AddressRow(
-                    label = "Bedrock NetherNet (→ :${state.settings.bedrockPort})",
-                    value = state.playit.bedrockPublicAddress.ifBlank { "Waiting for tunnel..." },
-                    copyEnabled = state.playit.bedrockPublicAddress.isNotBlank(),
-                    onCopy = { onCopyText("Bedrock Address", state.playit.bedrockPublicAddress) }
-                )
-                Text(
-                    if (state.settings.multiversionEnabled) {
-                        "Java: 1.7.2 – 26.4.1 (Native Multi-Version ON)  •  Bedrock: 1.26.70 (NetherNet)"
-                    } else {
-                        "Java: 26.4.1 only (Multi-Version OFF)  •  Bedrock: 1.26.70 (NetherNet)"
-                    },
-                    color = TextSecondary,
-                    fontSize = 11.sp
-                )
-                AddressRow(
-                    label = "Public IP / LAN Web Panel",
-                    value = "${state.playit.publicIp.ifBlank { "—" }}  •  http://${state.lanIp}:${state.settings.remoteWebPort}",
-                    copyEnabled = state.lanIp.isNotBlank(),
-                    onCopy = { onCopyText("Web Panel URL", "http://${state.lanIp}:${state.settings.remoteWebPort}") }
-                )
-
-                if (state.playit.claimUrl.isNotBlank()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { onOpenUrl(state.playit.claimUrl) },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = PumpkinOrange)
-                        ) {
-                            Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text("Claim Playit Agent (1-Tap)")
-                        }
-                        IconButton(onClick = { onCopyText("Claim URL", state.playit.claimUrl) }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy Claim URL")
-                        }
-                    }
-                }
-
-                // Compact wrapping button row so Reset Claim never clips on 1080px screens.
-                val btnPad = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedButton(onClick = { onPlayitAction("start") }, contentPadding = btnPad) { Text("Start", fontSize = 12.sp) }
-                    OutlinedButton(onClick = { onPlayitAction("stop") }, contentPadding = btnPad) { Text("Stop", fontSize = 12.sp) }
-                    OutlinedButton(onClick = { onPlayitAction("refresh") }, contentPadding = btnPad) { Text("Claim URL", fontSize = 12.sp) }
-                    OutlinedButton(onClick = { onPlayitAction("reset") }, contentPadding = btnPad) { Text("Reset Claim", fontSize = 12.sp) }
-                }
-            }
-        }
-
-        // --- Live Telemetry ---
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardDark),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Live Telemetry", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    val isAuto = state.settings.perfMode == "auto"
-                    Text(
-                        if (isAuto) "AUTO-SCALE" else "FIXED",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isAuto) Color.Black else Color.White,
-                        modifier = Modifier
-                            .background(if (isAuto) StatusGreen else Color(0xFF2D3342), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    AddressRow(
+                        label = "Bedrock · NetherNet ${state.settings.bedrockPort}",
+                        value = state.playit.bedrockPublicAddress.ifBlank { "Waiting for tunnel..." },
+                        copyEnabled = state.playit.bedrockPublicAddress.isNotBlank(),
+                        onCopy = { onCopyText("Bedrock Address", state.playit.bedrockPublicAddress) }
                     )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricBox("TPS", String.format("%.1f", state.tps), if (state.tps >= 18f) StatusGreen else PumpkinAmber, Modifier.weight(1f))
-                    MetricBox("MSPT", String.format("%.1f ms", state.mspt), if (state.mspt <= 50f) StatusGreen else StatusRed, Modifier.weight(1f))
-                    MetricBox("Players", "${state.onlinePlayers}/${state.settings.maxPlayers}", Color.White, Modifier.weight(1f))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricBox("Server RSS", "${state.serverRssMb} MB", Color.White, Modifier.weight(1f))
-                    MetricBox("MemAvail", "${state.ramAvailableMb} MB", if (state.ramAvailableMb >= 400) StatusGreen else StatusRed, Modifier.weight(1f))
-                    val tColor = when (state.thermalState) {
-                        ThermalState.NOMINAL -> StatusGreen
-                        ThermalState.MODERATE -> PumpkinAmber
-                        ThermalState.SEVERE, ThermalState.CRITICAL -> StatusRed
-                    }
-                    MetricBox("Temp / CPU", "${state.batteryTempC.toInt()}°C • ${state.cpuLoadPercent.toInt()}%", tColor, Modifier.weight(1f))
-                }
-                Text(
-                    "Effective: view=${state.effectiveViewDistance}, sim=${state.effectiveSimulationDistance}, mobCap=${state.effectiveMobCap} • " +
-                        "EAR=${if (state.settings.earEnabled) "${state.settings.earActivationRange}m" else "OFF"} • " +
-                        "Anti-Xray=${if (state.settings.antiXrayEnabled) "ON" else "OFF"} • " +
-                        "Events=${if (state.settings.eventsEnabled) "ON" else "OFF"}",
-                    color = TextSecondary,
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        // --- Dedicated In-App World Pre-Generator ---
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardDark),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("World Pre-Generator", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    AddressRow(
+                        label = "LAN web panel",
+                        value = "http://${state.lanIp}:${state.settings.remoteWebPort}",
+                        copyEnabled = state.lanIp.isNotBlank(),
+                        onCopy = { onCopyText("Web Panel URL", "http://${state.lanIp}:${state.settings.remoteWebPort}") }
+                    )
                     Text(
-                        when {
-                            state.pregen.paused -> if (state.pregen.pauseReason.isNotBlank()) "Paused (${state.pregen.pauseReason})" else "Paused"
-                            state.pregen.running -> String.format("%.1f%%", state.pregen.percent)
-                            state.pregen.canResume -> "Resumable (${String.format("%.1f%%", state.pregen.percent)})"
-                            else -> "Idle"
+                        if (state.settings.multiversionEnabled) {
+                            "Java 1.7.2 – 26.4.1 · Bedrock 1.26.70"
+                        } else {
+                            "Java 26.4.1 only · Bedrock 1.26.70"
                         },
-                        color = if (state.pregen.running || state.pregen.canResume) PumpkinAmber else TextSecondary,
+                        color = TextSecondary,
                         fontSize = 11.sp
                     )
-                }
-
-                // Dimension selector
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("overworld" to "Overworld", "nether" to "Nether", "end" to "End").forEach { (key, label) ->
-                        FilterChip(
-                            selected = pgDim == key,
-                            onClick = { pgDim = key },
-                            label = { Text(label, fontSize = 11.sp) }
-                        )
-                    }
-                }
-
-                // Center X/Z & custom radius
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = pgCenterX,
-                        onValueChange = { pgCenterX = it.filter { ch -> ch.isDigit() || ch == '-' } },
-                        label = { Text("Center X", fontSize = 11.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = pgCenterZ,
-                        onValueChange = { pgCenterZ = it.filter { ch -> ch.isDigit() || ch == '-' } },
-                        label = { Text("Center Z", fontSize = 11.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = pgRadiusText,
-                        onValueChange = { pgRadiusText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Radius", fontSize = 11.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Radius presets
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(500, 1000, 1500, 2000).forEach { rPreset ->
-                        FilterChip(
-                            selected = effectiveRadius == rPreset,
-                            onClick = { pgRadiusText = rPreset.toString() },
-                            label = { Text("±$rPreset", fontSize = 11.sp) }
-                        )
-                    }
-                }
-
-                Text("Chunk Rate Limit: $pgRate chunks/sec (lower = cooler phone)", fontSize = 12.sp, color = TextSecondary)
-                Slider(
-                    value = pgRate.toFloat(),
-                    onValueChange = { pgRate = it.toInt() },
-                    onValueChangeFinished = {
-                        if (state.pregen.running) {
-                            onPregenAction("rate", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
-                        }
-                    },
-                    valueRange = 2f..60f
-                )
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Auto-pause > 42°C (resume ≤ 39°C)", fontSize = 12.sp)
-                    Switch(checked = pgPauseTemp, onCheckedChange = { pgPauseTemp = it })
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Auto-pause when players join", fontSize = 12.sp)
-                    Switch(checked = pgPausePlayers, onCheckedChange = { pgPausePlayers = it })
-                }
-
-                LinearProgressIndicator(
-                    progress = { (state.pregen.percent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = PumpkinOrange,
-                    trackColor = Color(0xFF2B2F3C)
-                )
-                val etaText = if (state.pregen.etaSecs > 0) {
-                    val m = state.pregen.etaSecs / 60
-                    val s = state.pregen.etaSecs % 60
-                    "${m}m ${s}s"
-                } else "—"
-                Text(
-                    "${state.pregen.doneChunks} / ${state.pregen.totalChunks} chunks • " +
-                        "${String.format("%.1f", state.pregen.chunksPerSec)} ch/s • ETA $etaText • " +
-                        "World ${String.format("%.1f", state.pregen.worldSizeMb)} MB",
-                    color = TextSecondary,
-                    fontSize = 11.sp
-                )
-
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(
-                        enabled = state.runState == ServerRunState.RUNNING && !state.pregen.running,
-                        onClick = {
-                            onSaveSettings(
-                                state.settings.copy(
-                                    pregenDimension = pgDim,
-                                    pregenCenterX = effectiveCx,
-                                    pregenCenterZ = effectiveCz,
-                                    pregenRadius = effectiveRadius,
-                                    pregenRateChunksPerSec = pgRate,
-                                    pregenAutoPauseTempEnabled = pgPauseTemp,
-                                    pregenAutoPausePlayers = pgPausePlayers
+                    if (state.playit.claimUrl.isNotBlank()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onOpenUrl(state.playit.claimUrl) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PumpkinOrange,
+                                    contentColor = Color(0xFF1B0E04)
                                 )
-                            )
-                            onPregenAction("start", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
-                        }
-                    ) { Text("Start") }
-
-                    if (state.pregen.running && !state.pregen.paused) {
-                        OutlinedButton(onClick = {
-                            onPregenAction("pause", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
-                        }) { Text("Pause") }
-                    }
-                    if ((state.pregen.running && state.pregen.paused) || (!state.pregen.running && state.pregen.canResume)) {
-                        OutlinedButton(
-                            enabled = state.runState == ServerRunState.RUNNING,
-                            onClick = {
-                                onPregenAction("resume", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.OpenInBrowser,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                Text("Claim Playit Agent")
                             }
-                        ) { Text("Resume") }
+                            IconButton(onClick = { onCopyText("Claim URL", state.playit.claimUrl) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy claim URL")
+                            }
+                        }
                     }
-                    if (state.pregen.running || state.pregen.canResume) {
-                        OutlinedButton(onClick = {
-                            onPregenAction("stop", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
-                        }) { Text("Stop") }
+                    val btnPad = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(onClick = { onPlayitAction("start") }, contentPadding = btnPad, shape = RoundedCornerShape(10.dp)) { Text("Start", fontSize = 12.sp) }
+                        OutlinedButton(onClick = { onPlayitAction("stop") }, contentPadding = btnPad, shape = RoundedCornerShape(10.dp)) { Text("Stop", fontSize = 12.sp) }
+                        OutlinedButton(onClick = { onPlayitAction("refresh") }, contentPadding = btnPad, shape = RoundedCornerShape(10.dp)) { Text("Claim URL", fontSize = 12.sp) }
+                        OutlinedButton(onClick = { onPlayitAction("reset") }, contentPadding = btnPad, shape = RoundedCornerShape(10.dp)) { Text("Reset Claim", fontSize = 12.sp) }
                     }
                 }
             }
         }
 
-        // --- Quick Actions & Broadcast ---
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardDark),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Quick Controls", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        item(key = "pregen") {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(onClick = onApplyPreset) { Text("SDM450 Preset") }
-                    OutlinedButton(onClick = { onQuickCommand("time set day") }) { Text("Day") }
-                    OutlinedButton(onClick = { onQuickCommand("time set night") }) { Text("Night") }
-                    OutlinedButton(onClick = { onQuickCommand("weather clear") }) { Text("Clear Weather") }
-                    OutlinedButton(onClick = { onQuickCommand("save-all") }) { Text("Save World") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = broadcast,
-                        onValueChange = { broadcast = it },
-                        placeholder = { Text("Broadcast message to server...") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(onClick = {
-                        if (broadcast.isNotBlank()) {
-                            onBroadcast(broadcast.trim())
-                            broadcast = ""
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "World Pre-Generator",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            when {
+                                state.pregen.paused -> if (state.pregen.pauseReason.isNotBlank()) "Paused (${state.pregen.pauseReason})" else "Paused"
+                                state.pregen.running -> String.format("%.1f%%", state.pregen.percent)
+                                state.pregen.canResume -> "Resumable (${String.format("%.1f%%", state.pregen.percent)})"
+                                else -> "Idle"
+                            },
+                            color = if (state.pregen.running || state.pregen.canResume) PumpkinAmber else TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("overworld" to "Overworld", "nether" to "Nether", "end" to "End").forEach { (key, label) ->
+                            FilterChip(
+                                selected = pgDim == key,
+                                onClick = { pgDim = key },
+                                label = { Text(label, fontSize = 11.sp) }
+                            )
                         }
-                    }) { Text("Say") }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = pgCenterX,
+                            onValueChange = { pgCenterX = it.filter { ch -> ch.isDigit() || ch == '-' } },
+                            label = { Text("Center X", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = pgCenterZ,
+                            onValueChange = { pgCenterZ = it.filter { ch -> ch.isDigit() || ch == '-' } },
+                            label = { Text("Center Z", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = pgRadiusText,
+                            onValueChange = { pgRadiusText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Radius", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(500, 1000, 1500, 2000).forEach { rPreset ->
+                            FilterChip(
+                                selected = effectiveRadius == rPreset,
+                                onClick = { pgRadiusText = rPreset.toString() },
+                                label = { Text("±$rPreset", fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Text(
+                        "Chunk rate: $pgRate/sec (lower = cooler phone)",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+                    Slider(
+                        value = pgRate.toFloat(),
+                        onValueChange = { pgRate = it.toInt() },
+                        onValueChangeFinished = {
+                            if (state.pregen.running) {
+                                onPregenAction("rate", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
+                            }
+                        },
+                        valueRange = 2f..60f
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Pause above 42°C", fontSize = 12.sp, color = TextPrimary)
+                        Switch(checked = pgPauseTemp, onCheckedChange = { pgPauseTemp = it })
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Pause when players join", fontSize = 12.sp, color = TextPrimary)
+                        Switch(checked = pgPausePlayers, onCheckedChange = { pgPausePlayers = it })
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { (state.pregen.percent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = PumpkinOrange,
+                        trackColor = CardRaised
+                    )
+                    val etaText = if (state.pregen.etaSecs > 0) {
+                        val m = state.pregen.etaSecs / 60
+                        val s = state.pregen.etaSecs % 60
+                        "${m}m ${s}s"
+                    } else "—"
+                    Text(
+                        "${state.pregen.doneChunks} / ${state.pregen.totalChunks} chunks · " +
+                            "${String.format("%.1f", state.pregen.chunksPerSec)} ch/s · ETA $etaText · " +
+                            "${String.format("%.1f", state.pregen.worldSizeMb)} MB",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            enabled = state.runState == ServerRunState.RUNNING && !state.pregen.running,
+                            shape = RoundedCornerShape(12.dp),
+                            onClick = {
+                                onSaveSettings(
+                                    state.settings.copy(
+                                        pregenDimension = pgDim,
+                                        pregenCenterX = effectiveCx,
+                                        pregenCenterZ = effectiveCz,
+                                        pregenRadius = effectiveRadius,
+                                        pregenRateChunksPerSec = pgRate,
+                                        pregenAutoPauseTempEnabled = pgPauseTemp,
+                                        pregenAutoPausePlayers = pgPausePlayers
+                                    )
+                                )
+                                onPregenAction("start", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
+                            }
+                        ) { Text("Start") }
+
+                        if (state.pregen.running && !state.pregen.paused) {
+                            OutlinedButton(
+                                shape = RoundedCornerShape(12.dp),
+                                onClick = {
+                                    onPregenAction("pause", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
+                                }
+                            ) { Text("Pause") }
+                        }
+                        if ((state.pregen.running && state.pregen.paused) || (!state.pregen.running && state.pregen.canResume)) {
+                            OutlinedButton(
+                                enabled = state.runState == ServerRunState.RUNNING,
+                                shape = RoundedCornerShape(12.dp),
+                                onClick = {
+                                    onPregenAction("resume", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
+                                }
+                            ) { Text("Resume") }
+                        }
+                        if (state.pregen.running || state.pregen.canResume) {
+                            OutlinedButton(
+                                shape = RoundedCornerShape(12.dp),
+                                onClick = {
+                                    onPregenAction("stop", pgDim, effectiveCx, effectiveCz, effectiveRadius, pgRate, pgPauseTemp, pgPausePlayers)
+                                }
+                            ) { Text("Stop") }
+                        }
+                    }
                 }
-                if (state.events.any { it.active }) {
-                    val activeNames = state.events.filter { it.active }.joinToString { it.name }
-                    Text("Active Events: $activeNames", color = StatusGreen, fontSize = 12.sp)
+            }
+        }
+
+        item(key = "quick") {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Quick Controls",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(onClick = onApplyPreset, shape = RoundedCornerShape(12.dp)) { Text("Safe Preset") }
+                        OutlinedButton(onClick = { onQuickCommand("time set day") }, shape = RoundedCornerShape(12.dp)) { Text("Day") }
+                        OutlinedButton(onClick = { onQuickCommand("time set night") }, shape = RoundedCornerShape(12.dp)) { Text("Night") }
+                        OutlinedButton(onClick = { onQuickCommand("weather clear") }, shape = RoundedCornerShape(12.dp)) { Text("Clear Weather") }
+                        OutlinedButton(onClick = { onQuickCommand("save-all") }, shape = RoundedCornerShape(12.dp)) { Text("Save World") }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = broadcast,
+                            onValueChange = { broadcast = it },
+                            placeholder = { Text("Broadcast message...") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            shape = RoundedCornerShape(12.dp),
+                            onClick = {
+                                if (broadcast.isNotBlank()) {
+                                    onBroadcast(broadcast.trim())
+                                    broadcast = ""
+                                }
+                            }
+                        ) { Text("Say") }
+                    }
+                    if (state.events.any { it.active }) {
+                        val activeNames = state.events.filter { it.active }.joinToString { it.name }
+                        Text("Active events: $activeNames", color = StatusGreen, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -600,22 +777,33 @@ private fun AddressRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF14161E), RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .background(CardRaised, RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = TextSecondary, fontSize = 11.sp)
-            Text(value, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            Text(label, color = TextSecondary, fontSize = 10.sp)
+            Text(
+                value,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                color = TextPrimary,
+                maxLines = 1
+            )
         }
         IconButton(onClick = onCopy, enabled = copyEnabled) {
-            Icon(Icons.Default.ContentCopy, contentDescription = "Copy $label", modifier = Modifier.size(18.dp))
+            Icon(
+                Icons.Rounded.ContentCopy,
+                contentDescription = "Copy $label",
+                modifier = Modifier.size(17.dp),
+                tint = TextSecondary
+            )
         }
     }
 }
 
 @Composable
-private fun MetricBox(
+private fun MetricTile(
     label: String,
     value: String,
     color: Color,
@@ -623,10 +811,16 @@ private fun MetricBox(
 ) {
     Column(
         modifier = modifier
-            .background(Color(0xFF14161E), RoundedCornerShape(10.dp))
-            .padding(10.dp)
+            .background(CardRaised, RoundedCornerShape(12.dp))
+            .padding(horizontal = 11.dp, vertical = 9.dp)
     ) {
         Text(label, color = TextSecondary, fontSize = 10.sp)
-        Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(
+            value,
+            color = color,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            maxLines = 1
+        )
     }
 }

@@ -1,5 +1,7 @@
 package org.pumpkinpocket.core
 
+import android.os.Build
+import android.os.StatFs
 import android.util.Base64
 import android.util.Log
 import org.json.JSONArray
@@ -1109,6 +1111,20 @@ class RemoteWebServer(
                         val json = JSONObject()
                             .put("ok", true)
                             .put("version", org.pumpkinpocket.BuildConfig.VERSION_NAME)
+                            .put("version_code", org.pumpkinpocket.BuildConfig.VERSION_CODE)
+                            .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+                            .put("android_version", Build.VERSION.RELEASE)
+                            .put("device_abi", Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
+                            .put("app_uptime_secs", uptimeSecsProvider())
+                            .put("crash_auto_restart", st.settings.crashAutoRestart)
+                            .put("storage_free_mb", runCatching {
+                                val stFs = StatFs((serverDirProvider() ?: java.io.File("/data")).path)
+                                stFs.availableBytes / (1024L * 1024L)
+                            }.getOrDefault(0L))
+                            .put("storage_total_mb", runCatching {
+                                val stFs = StatFs((serverDirProvider() ?: java.io.File("/data")).path)
+                                stFs.totalBytes / (1024L * 1024L)
+                            }.getOrDefault(0L))
                             .put("auth_role", authRole)
                             .put("app_role", if (isNodeRole) "node" else "hub")
                             .put("auth_name", authName)
@@ -1185,6 +1201,42 @@ class RemoteWebServer(
                             .put("logs", JSONArray(st.logs.takeLast(250)))
                         if (!isNodeRole) json.put("tunnel_role", "main")
                         writeResponse(out, "200 OK", "application/json", json.toString())
+                    }
+                    "GET /api/admin/update" -> {
+                        val cfgUrl = AppRole.githubConfigUrl.replace("nodes.json", "config.json")
+                        val res = JSONObject()
+                        try {
+                            val conn = (URL(cfgUrl).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 5000
+                                readTimeout = 5000
+                                requestMethod = "GET"
+                                setRequestProperty("Accept", "application/json")
+                            }
+                            try {
+                                if (conn.responseCode == 200) {
+                                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                    val cfg = JSONObject(body)
+                                    res.put("ok", true)
+                                        .put("latest_version_name", cfg.optString("latest_version_name", ""))
+                                        .put("latest_version_code", cfg.optInt("latest_version_code", 0))
+                                        .put("min_supported_version_code", cfg.optInt("min_supported_version_code", 0))
+                                        .put("maintenance", cfg.optBoolean("maintenance", false))
+                                        .put("maintenance_message", cfg.optString("maintenance_message", ""))
+                                        .put("announcement", cfg.optString("announcement", ""))
+                                        .put("update_changelog", cfg.optString("update_changelog", ""))
+                                        .put("apk_download_url", cfg.optString("direct_apk_url", ""))
+                                        .put("kill_switch", cfg.optBoolean("kill_switch", false))
+                                        .put("kill_switch_message", cfg.optString("kill_switch_message", ""))
+                                } else {
+                                    res.put("ok", false).put("error", "HTTP ${conn.responseCode}")
+                                }
+                            } finally {
+                                conn.disconnect()
+                            }
+                        } catch (e: Exception) {
+                            res.put("ok", false).put("error", e.message ?: "network error")
+                        }
+                        writeResponse(out, "200 OK", "application/json", res.toString())
                     }
                     "GET /api/admin/tunnel/nodes" -> {
                         val arr = JSONArray()

@@ -44,8 +44,11 @@ fun LiveWebUiScreen(
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            // Reuse the cached panel assets instead of re-downloading 150 KB on every open.
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.allowFileAccess = false
+            settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             webViewClient = WebViewClient()
             loadUrl(url)

@@ -110,8 +110,8 @@ data class PumpkinSettings(
     val autosaveTicks: Int = 1200,
     val earEnabled: Boolean = false,
     val earActivationRange: Int = 32,
-    val mobCapPerPlayer: Int = 70,
-    val globalEntityCap: Int = 800,
+    val mobCapPerPlayer: Int = 12,
+    val globalEntityCap: Int = 200,
     val worldBorderRadius: Int = 2000,
 
     // World Pre-Generator defaults
