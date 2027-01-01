@@ -135,13 +135,44 @@ object MsmpClient {
         }
     }
 
-    fun runPocketCommand(port: Int, secret: String, command: String): String? {
-        val raw = callHttpRpc(port, secret, "pocket:cmd", JSONObject().put("command", command).toString()) ?: return null
+    /**
+     * Structured result of a `pocket:cmd` RPC.
+     * - `transportOk`: the management RPC returned a JSON-RPC result object.
+     * - `rpcOk`: the JSON `"ok"` boolean reported by Pumpkin (never inferred from text).
+     * - `result`: Debug result string such as `Ok(1)` or `Err(...)`.
+     * - `ambiguous`: the request may have been processed but no response arrived
+     *   (network/read timeout), so callers must verify before refunding.
+     */
+    data class PocketCommandOutcome(
+        val transportOk: Boolean,
+        val rpcOk: Boolean,
+        val result: String?,
+        val ambiguous: Boolean
+    ) {
+        val success: Boolean get() = transportOk && rpcOk && isPocketCommandResultOk(result)
+    }
+
+    fun runPocketCommandOutcome(port: Int, secret: String, command: String): PocketCommandOutcome {
+        val out = callHttpRpcOutcome(port, secret, "pocket:cmd", JSONObject().put("command", command).toString())
+        val raw = out.body
+            ?: return PocketCommandOutcome(false, false, null, out.timedOut || out.sent)
         return try {
-            JSONObject(raw).optJSONObject("result")?.optString("result")
+            val result = JSONObject(raw).optJSONObject("result")
+                ?: return PocketCommandOutcome(true, false, null, false)
+            PocketCommandOutcome(
+                transportOk = true,
+                rpcOk = result.has("ok") && result.optBoolean("ok", false),
+                result = result.optString("result"),
+                ambiguous = false
+            )
         } catch (_: Exception) {
-            null
+            PocketCommandOutcome(false, false, null, true)
         }
+    }
+
+    fun runPocketCommand(port: Int, secret: String, command: String): String? {
+        val out = runPocketCommandOutcome(port, secret, command)
+        return if (out.transportOk) out.result else null
     }
 
     fun fetchEvents(port: Int, secret: String): EventsResult? {
@@ -500,12 +531,19 @@ object MsmpClient {
         }
     }
 
-    private fun callHttpRpc(port: Int, secret: String, method: String, paramsJson: String): String? {
-        if (secret.isBlank()) return null
+    private data class HttpRpcOutcome(val body: String?, val sent: Boolean, val timedOut: Boolean)
+
+    private fun callHttpRpc(port: Int, secret: String, method: String, paramsJson: String): String? =
+        callHttpRpcOutcome(port, secret, method, paramsJson).body
+
+    private fun callHttpRpcOutcome(port: Int, secret: String, method: String, paramsJson: String): HttpRpcOutcome {
+        if (secret.isBlank()) return HttpRpcOutcome(null, false, false)
         val id = nextId.getAndIncrement()
         val payload = """{"jsonrpc":"2.0","id":$id,"method":"$method","params":$paramsJson}"""
+        var conn: HttpURLConnection? = null
+        var sent = false
         return try {
-            val conn = (URL("http://127.0.0.1:$port/rpc").openConnection() as HttpURLConnection).apply {
+            conn = (URL("http://127.0.0.1:$port/rpc").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 900
                 readTimeout = 2200
                 requestMethod = "POST"
@@ -513,11 +551,23 @@ object MsmpClient {
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Authorization", "Bearer $secret")
             }
-            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }
+            conn.outputStream.use {
+                it.write(payload.toByteArray(Charsets.UTF_8))
+                it.flush()
+            }
+            sent = true
+            val code = conn.responseCode
+            if (code !in 200..299) return HttpRpcOutcome(null, sent, code >= 500)
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            HttpRpcOutcome(body, true, false)
+        } catch (_: java.net.SocketTimeoutException) {
+            HttpRpcOutcome(null, sent, true)
         } catch (_: Exception) {
-            null
+            // Connect failure before send is a definitive non-execution; a failure
+            // after sending leaves the outcome unknown (ambiguous).
+            HttpRpcOutcome(null, sent, sent)
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
         }
     }
 

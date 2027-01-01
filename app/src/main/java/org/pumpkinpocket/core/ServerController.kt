@@ -1411,6 +1411,14 @@ object ServerController {
     private val shopTakeLock = Any()
     private val shopFoundRegex = Regex("""Found (\d+) matching item""")
     private val shopRemovedRegex = Regex("""Removed (\d+) item""")
+    private val shopGaveRegex = Regex("""Gave\s+(\d+)\s+""", RegexOption.IGNORE_CASE)
+
+    /** Matches a console line only when it names the exact player (no substring collisions). */
+    private fun lineMentionsPlayer(line: String, player: String): Boolean {
+        if (player.isBlank()) return false
+        return Regex("(?i)(^|[^A-Za-z0-9_.])" + Regex.escape(player) + "([^A-Za-z0-9_.]|$)")
+            .containsMatchIn(line)
+    }
 
     fun shopTakeItems(player: String, itemKey: String, qty: Int): JSONObject {
         synchronized(shopTakeLock) {
@@ -1418,7 +1426,8 @@ object ServerController {
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
                     for (line in logsAfterSeq(afterSeq)) {
-                        if (line.contains("No items were found")) return 0 to true
+                        if (!lineMentionsPlayer(line, player)) continue
+                        if (line.contains("No items were found", ignoreCase = true)) return 0 to true
                         val m = shopFoundRegex.find(line)
                         if (m != null) return (m.groupValues[1].toIntOrNull() ?: 0) to true
                     }
@@ -1430,19 +1439,23 @@ object ServerController {
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
                     for (line in logsAfterSeq(afterSeq)) {
+                        if (!lineMentionsPlayer(line, player)) continue
                         val m = shopRemovedRegex.find(line)
                         if (m != null) return (m.groupValues[1].toIntOrNull() ?: 0) to true
-                        if (line.contains("No items were found")) return 0 to true
+                        if (line.contains("No items were found", ignoreCase = true)) return 0 to true
                     }
                     Thread.sleep(25)
                 }
                 return -1 to false
             }
+            fun dryRunCount(): Pair<Int, Boolean> {
+                val seq = currentLogSeq()
+                sendCommand("clear $player minecraft:$itemKey 0")
+                return awaitCount(seq, 1500)
+            }
 
             // Step A: dry-run count only — nothing is removed yet.
-            val seqA = currentLogSeq()
-            sendCommand("clear $player minecraft:$itemKey 0")
-            val (have, seenA) = awaitCount(seqA, 1500)
+            val (have, seenA) = dryRunCount()
             if (!seenA || have < qty) {
                 val haveSafe = if (seenA) have else 0
                 return JSONObject()
@@ -1457,11 +1470,35 @@ object ServerController {
             sendCommand("clear $player minecraft:$itemKey $qty")
             val (removed, seenB) = awaitRemoved(seqB, 1500)
             if (seenB && removed > 0) {
-                return JSONObject().put("ok", true).put("removed", removed)
+                return JSONObject().put("ok", true).put("removed", minOf(removed, qty))
+            }
+            if (seenB) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("removed", 0)
+                    .put("have", have)
+                    .put("error", "Could not confirm item removal")
+            }
+
+            // Step B timed out. Re-run the dry-run count: credit only if inventory actually dropped,
+            // otherwise return a safe error without crediting any coins.
+            val (haveAfter, seenC) = dryRunCount()
+            if (seenC) {
+                val dropped = have - haveAfter
+                if (dropped > 0) {
+                    val verified = minOf(qty, dropped)
+                    return JSONObject().put("ok", true).put("removed", verified).put("have", haveAfter)
+                }
+                return JSONObject()
+                    .put("ok", false)
+                    .put("removed", 0)
+                    .put("have", haveAfter)
+                    .put("error", "Item removal timed out and inventory is unchanged")
             }
             return JSONObject()
                 .put("ok", false)
                 .put("removed", 0)
+                .put("have", 0)
                 .put("error", "Could not confirm item removal")
         }
     }
@@ -1469,21 +1506,69 @@ object ServerController {
     // --- Shop GIFT: give a catalog item to an online player, verified via MSMP ---
     internal fun isPocketCommandSuccess(result: String?): Boolean = isPocketCommandResultOk(result)
 
+    private fun verifyGaveInLogs(afterSeq: Long, player: String, itemKey: String, qty: Int, timeoutMs: Long): Boolean {
+        val needle = itemKey.replace('_', ' ').lowercase()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            for (line in logsAfterSeq(afterSeq)) {
+                if (!line.contains("Gave", ignoreCase = true)) continue
+                if (!lineMentionsPlayer(line, player)) continue
+                val m = shopGaveRegex.find(line) ?: continue
+                val count = m.groupValues[1].toIntOrNull() ?: continue
+                if (count < qty) continue
+                val lower = line.lowercase()
+                if (!lower.contains(itemKey.lowercase()) && !lower.contains(needle)) continue
+                return true
+            }
+            Thread.sleep(25)
+        }
+        return false
+    }
+
     fun shopGiftItems(player: String, itemKey: String, qty: Int): JSONObject {
         val s = _uiState.value.settings
         val detail = MsmpClient.fetchPlayersDetail(s.managementPort, s.managementSecret)
-            ?: return JSONObject().put("ok", false).put("error", "Server management unavailable (is the server running?)")
+            ?: return JSONObject().put("ok", false).put("pending", false)
+                .put("error", "Server management unavailable (is the server running?)")
         val target = detail.firstOrNull { it.name.equals(player, ignoreCase = true) }
-            ?: return JSONObject().put("ok", false).put("error", "Player not online: $player")
-        val result = MsmpClient.runPocketCommand(s.managementPort, s.managementSecret, "give ${target.name} minecraft:$itemKey $qty")
-            ?: return JSONObject().put("ok", false).put("error", "Give command failed (no response from server)")
-        val trimmed = result.trim()
-        return if (isPocketCommandSuccess(trimmed)) {
-            JSONObject().put("ok", true).put("player", target.name).put("item_key", itemKey).put("qty", qty)
-                .put("message", "Gifted ${qty}x $itemKey to ${target.name}")
-        } else {
-            JSONObject().put("ok", false).put("error", "Give failed: ${trimmed.take(200)}")
+            ?: return JSONObject().put("ok", false).put("pending", false)
+                .put("error", "Player not online: $player")
+        val seqBefore = currentLogSeq()
+        val outcome = MsmpClient.runPocketCommandOutcome(
+            s.managementPort,
+            s.managementSecret,
+            "give ${target.name} minecraft:$itemKey $qty"
+        )
+        if (outcome.transportOk) {
+            return if (outcome.success) {
+                JSONObject().put("ok", true).put("pending", false)
+                    .put("player", target.name).put("item_key", itemKey).put("qty", qty)
+                    .put("message", "Gifted ${qty}x $itemKey to ${target.name}")
+            } else {
+                val detailMsg = outcome.result?.take(200) ?: "rejected by server"
+                JSONObject().put("ok", false).put("pending", false)
+                    .put("error", "Give failed: $detailMsg")
+            }
         }
+        if (outcome.ambiguous) {
+            // Timeout / unknown outcome: check console "Gave ..." before reporting failure.
+            if (verifyGaveInLogs(seqBefore, target.name, itemKey, qty, 1500L)) {
+                appendLog("[Shop] Give for ${target.name} confirmed from console log after RPC timeout")
+                return JSONObject().put("ok", true).put("pending", false)
+                    .put("player", target.name).put("item_key", itemKey).put("qty", qty)
+                    .put("message", "Gifted ${qty}x $itemKey to ${target.name} (confirmed by server log)")
+            }
+            // Unverifiable: quarantine as pending instead of refunding.
+            return JSONObject()
+                .put("ok", false)
+                .put("pending", true)
+                .put("player", target.name)
+                .put("item_key", itemKey)
+                .put("qty", qty)
+                .put("error", "Delivery unconfirmed after timeout; purchase marked pending for review")
+        }
+        return JSONObject().put("ok", false).put("pending", false)
+            .put("error", "Give command failed (server management unreachable)")
     }
 
     fun sendCommand(raw: String): Boolean {
@@ -1505,9 +1590,11 @@ object ServerController {
         // No stdin handle (orphan/adopted server): run via management RPC instead.
         // Honest result: callers (shop relay) must never see success for a dropped command.
         val s = _uiState.value.settings
-        val result = MsmpClient.runPocketCommand(s.managementPort, s.managementSecret, cmd)
-        val ok = isPocketCommandSuccess(result)
-        appendLog(if (ok) "[Pocket] $result" else "[Pocket] Command failed: ${result ?: "management RPC unavailable"}")
+        val outcome = MsmpClient.runPocketCommandOutcome(s.managementPort, s.managementSecret, cmd)
+        val ok = outcome.success
+        val shown = outcome.result
+            ?: if (outcome.ambiguous) "management RPC timeout" else "management RPC unavailable"
+        appendLog(if (ok) "[Pocket] $shown" else "[Pocket] Command failed: $shown")
         return ok
     }
 

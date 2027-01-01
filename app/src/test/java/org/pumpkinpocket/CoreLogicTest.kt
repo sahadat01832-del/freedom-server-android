@@ -151,4 +151,45 @@ class CoreLogicTest {
         assertFalse(org.pumpkinpocket.core.isPocketCommandResultOk(""))
         assertFalse(org.pumpkinpocket.core.isPocketCommandResultOk(null))
     }
+
+    @Test
+    fun economyRoutesRequireSessionTokenExceptPublicReads() {
+        val hub = org.pumpkinpocket.core.FreedomEconomyHub
+        listOf(
+            "/api/economy/balance",
+            "/api/economy/buy",
+            "/api/economy/sell",
+            "/api/economy/sell-hand",
+            "/api/economy/pay",
+            "/api/economy/trade/send",
+            "/api/economy/trade/inbox",
+            "/api/economy/trade/respond"
+        ).forEach { path ->
+            assertTrue("$path must require a token", hub.isEconomyAuthRequired("POST", path))
+        }
+        assertFalse(hub.isEconomyAuthRequired("GET", "/api/economy/catalog"))
+        assertFalse(hub.isEconomyAuthRequired("GET", "/api/economy/online"))
+        assertFalse(hub.isEconomyAuthRequired("GET", "/api/status"))
+    }
+
+    @Test
+    fun sellHandPayoutAlwaysFloors() {
+        val hub = org.pumpkinpocket.core.FreedomEconomyHub
+        assertEquals(80L, hub.computeSellHandPayout(80L, 2, 2))
+        assertEquals(40L, hub.computeSellHandPayout(80L, 2, 1))
+        assertEquals(12L, hub.computeSellHandPayout(25L, 16, 8))
+        assertEquals(0L, hub.computeSellHandPayout(1L, 4, 1))
+        assertEquals(0L, hub.computeSellHandPayout(0L, 2, 2))
+        assertEquals(0L, hub.computeSellHandPayout(25L, 16, 0))
+    }
+
+    @Test
+    fun pocketCommandOutcomeNeedsRpcOkAndOkResult() {
+        assertTrue(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(true, true, "Ok(1)", false).success)
+        assertFalse(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(true, false, "Ok(1)", false).success)
+        assertFalse(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(true, true, "Err(UnknownItem)", false).success)
+        assertFalse(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(true, true, "()", false).success)
+        assertFalse(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(false, false, null, true).success)
+        assertTrue(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(false, false, null, true).ambiguous)
+    }
 }

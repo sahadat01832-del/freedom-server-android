@@ -791,14 +791,8 @@ class RemoteWebServer(
                     }
                 }
 
-                if (path.startsWith("/api/economy/")) {
-                    val res = economyHub.handlePublicRequest(method, path, query, body, headers)
-                    if (res != null) {
-                        writeResponse(out, res.status, res.contentType, res.body, corsOrigin = "*")
-                        return
-                    }
-                }
-
+                // /api/economy/* is intentionally NOT served on the public :7777 TCP listener.
+                // Economy routes stay on LAN :8088 and the signed UDP API proxy only.
                 if (path.startsWith("/api/features/")) {
                     val res = featuresHub.handlePublicRequest(method, path, query, body, headers)
                     if (res != null) {
@@ -2231,20 +2225,27 @@ class RemoteWebServer(
                         } else {
                             val resp = onShopGift(player, itemKey, qty)
                             val ok = resp.optBoolean("ok", false)
-                            if (ok) {
+                            val pending = !ok && resp.optBoolean("pending", false)
+                            if (ok || pending) {
                                 synchronized(shopLock) {
                                     appendShopAudit(
                                         JSONObject()
                                             .put("ts", System.currentTimeMillis() / 1000)
                                             .put("player", player)
-                                            .put("action", "gift")
+                                            .put("action", if (pending) "gift_pending" else "gift")
                                             .put("item_key", itemKey)
                                             .put("qty", qty)
                                             .put("by", authName)
+                                            .put("pending", pending)
                                     )
                                 }
                             }
-                            writeResponse(out, if (ok) "200 OK" else "400 Bad Request", "application/json", resp.toString())
+                            writeResponse(
+                                out,
+                                when { ok -> "200 OK"; pending -> "202 Accepted"; else -> "400 Bad Request" },
+                                "application/json",
+                                resp.toString()
+                            )
                         }
                     }
                     "POST /api/shop/take" -> {
@@ -2637,7 +2638,10 @@ class RemoteWebServer(
 
     private fun readShopLogs(): JSONArray = economyHub.readLogsLocked()
 
-    private fun handleShopItem(obj: JSONObject, action: String): Pair<String, JSONObject> {
+    private fun handleShopItem(obj: JSONObject, action: String): Pair<String, JSONObject> =
+        economyHub.acquireFileLock("shop_catalog.json").use { handleShopItemLocked(obj, action) }
+
+    private fun handleShopItemLocked(obj: JSONObject, action: String): Pair<String, JSONObject> {
         val catalog = readShopCatalog()
         fun bad(msg: String) = "400 Bad Request" to JSONObject().put("ok", false).put("error", msg)
         fun indexById(id: Int): Int {
@@ -2709,7 +2713,10 @@ class RemoteWebServer(
         }
     }
 
-    private fun handleShopBalance(obj: JSONObject, byName: String): Pair<String, JSONObject> {
+    private fun handleShopBalance(obj: JSONObject, byName: String): Pair<String, JSONObject> =
+        economyHub.acquireFileLock("shop_balances.json").use { handleShopBalanceLocked(obj, byName) }
+
+    private fun handleShopBalanceLocked(obj: JSONObject, byName: String): Pair<String, JSONObject> {
         fun bad(msg: String) = "400 Bad Request" to JSONObject().put("ok", false).put("error", msg)
         val player = obj.optString("player", "").trim()
         if (!shopPlayerRegex.matches(player)) return bad("Invalid player name")

@@ -4,7 +4,9 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 import java.net.URLDecoder
+import java.nio.channels.FileLock
 import java.util.UUID
 import kotlin.math.roundToLong
 
@@ -15,7 +17,8 @@ import kotlin.math.roundToLong
  *   under `<serverDir>/data/` with a single synchronized lock (`sharedLock`) and atomic `.tmp -> rename`.
  * - Seeds the balanced 112-item default catalog (8 categories × 14 items) ONLY if missing.
  * - Verifies HMAC-SHA256 session tokens from `FreedomSecurityHub` when provided (rejects mismatches cleanly).
- * - Exposes `/api/economy/` routes for both public `:7777` TCP and LAN `:8088`.
+ * - Exposes `/api/economy/` routes on LAN `:8088` and the signed `:7777` UDP API proxy.
+ * - All economy routes except `catalog` and `online` require a valid HMAC session token.
  */
 class FreedomEconomyHub(
     private val serverDirProvider: () -> File?,
@@ -47,13 +50,40 @@ class FreedomEconomyHub(
     private fun writeFileAtomic(file: File, text: String) {
         try {
             file.parentFile?.mkdirs()
-            val tmp = File(file.parentFile, file.name + ".tmp")
+            // PID-suffixed temp file avoids clobbering a concurrent writer's temp file.
+            val pid = android.os.Process.myPid()
+            val tmp = File(file.parentFile, file.name + ".tmp." + pid + "." + System.nanoTime())
             tmp.writeText(text, Charsets.UTF_8)
             if (!tmp.renameTo(file)) {
                 file.writeText(text, Charsets.UTF_8)
                 tmp.delete()
             }
         } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Cross-process advisory lock shared with `pumpkin-voice-relay` (POSIX fcntl lock,
+     * matching `FileChannel.lock()` on Android/Linux). Always close via `use {}`.
+     */
+    class LockHandle internal constructor(
+        private val raf: RandomAccessFile?,
+        private val lock: FileLock?
+    ) : AutoCloseable {
+        override fun close() {
+            try { lock?.release() } catch (_: Exception) {}
+            try { raf?.close() } catch (_: Exception) {}
+        }
+    }
+
+    fun acquireFileLock(fileName: String): LockHandle {
+        val dir = dataDir() ?: return LockHandle(null, null)
+        return try {
+            dir.mkdirs()
+            val raf = RandomAccessFile(File(dir, "$fileName.lock"), "rw")
+            LockHandle(raf, raf.channel.lock())
+        } catch (_: Exception) {
+            LockHandle(null, null)
         }
     }
 
@@ -106,6 +136,16 @@ class FreedomEconomyHub(
             val dir = dataDir() ?: return
             dir.mkdirs()
             File(dir, "shop_log.jsonl").appendText(entry.toString() + "\n", Charsets.UTF_8)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Quarantine log for ambiguous delivery outcomes (never auto-refunded). */
+    fun appendPendingLocked(entry: JSONObject) {
+        try {
+            val dir = dataDir() ?: return
+            dir.mkdirs()
+            File(dir, "shop_pending.jsonl").appendText(entry.toString() + "\n", Charsets.UTF_8)
         } catch (_: Exception) {
         }
     }
@@ -202,6 +242,11 @@ class FreedomEconomyHub(
     private fun extractSessionToken(headers: Map<String, String>, body: JSONObject?, query: String): String {
         val headerTok = headers["x-session-token"]?.trim().orEmpty()
         if (headerTok.isNotEmpty()) return headerTok
+        val auth = headers["authorization"]?.trim().orEmpty()
+        if (auth.startsWith("Bearer ", ignoreCase = true)) {
+            val bearer = auth.substring(7).trim()
+            if (bearer.isNotEmpty()) return bearer
+        }
         val bodyTok = body?.optString("session_token", "")?.trim().orEmpty()
         if (bodyTok.isNotEmpty()) return bodyTok
         return queryParam(query, "session_token").trim()
@@ -214,23 +259,27 @@ class FreedomEconomyHub(
     }
 
     /**
-     * Graceful HMAC session token check:
-     * - If a token is provided, it MUST match HMAC-SHA256(`username + device_hash`) or 401 is returned.
-     * - If no token is provided, allows legacy/unupgraded callers cleanly.
+     * Strict HMAC session token check: empty or invalid tokens always return 401.
      */
-    private fun verifyOptionalToken(username: String, deviceHash: String, token: String): HttpResult? {
-        if (token.isEmpty()) {
-            Log.w("FreedomEconomy", "Allowing request without session_token for user=$username (legacy compatibility)")
-            return null
-        }
+    private fun requireSessionToken(username: String, deviceHash: String, token: String): HttpResult? {
         if (!PLAYER_REGEX.matches(username)) {
-            return err("401 Unauthorized", "Invalid session token")
+            return err("401 Unauthorized", "Authentication required")
         }
-        return if (securityHub.verifySessionToken(username, deviceHash, token)) {
+        val clean = token.trim()
+        if (clean.isEmpty()) {
+            return err("401 Unauthorized", "Authentication required")
+        }
+        return if (securityHub.verifySessionToken(username, deviceHash, clean)) {
             null
         } else {
             err("401 Unauthorized", "Invalid session token")
         }
+    }
+
+    /** Optional token validation for public read-only routes (catalog). */
+    private fun verifyOptionalToken(username: String, deviceHash: String, token: String): HttpResult? {
+        if (token.trim().isEmpty()) return null
+        return requireSessionToken(username, deviceHash, token)
     }
 
     private fun findCatalogItemLocked(catalog: JSONArray, itemId: Int): JSONObject? {
@@ -260,7 +309,9 @@ class FreedomEconomyHub(
         }
     }
 
-    private fun giveInChunks(player: String, itemKey: String, totalQty: Int): Pair<Int, String> {
+    private data class GiveOutcome(val delivered: Int, val error: String, val pending: Boolean)
+
+    private fun giveInChunks(player: String, itemKey: String, totalQty: Int): GiveOutcome {
         var remaining = totalQty
         var delivered = 0
         while (remaining > 0) {
@@ -268,15 +319,17 @@ class FreedomEconomyHub(
             val res = try {
                 onGive(player, itemKey, chunk)
             } catch (t: Throwable) {
-                return delivered to (t.message ?: "Give failed")
+                // Unknown outcome: treat as pending, never as a definitive refund.
+                return GiveOutcome(delivered, t.message ?: "Give failed", true)
             }
             if (!res.optBoolean("ok", false)) {
-                return delivered to res.optString("error", "Give failed")
+                val pending = res.optBoolean("pending", false)
+                return GiveOutcome(delivered, res.optString("error", "Give failed"), pending)
             }
             delivered += chunk
             remaining -= chunk
         }
-        return delivered to ""
+        return GiveOutcome(delivered, "", false)
     }
 
     private fun takeInChunks(player: String, itemKey: String, totalQty: Int): Pair<Int, String> {
@@ -323,49 +376,49 @@ class FreedomEconomyHub(
                 "POST /api/economy/balance" -> {
                     val b = parseJson(body)
                     val u = b.optString("username", "").ifEmpty { b.optString("player", "") }.trim()
-                    verifyOptionalToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
+                    requireSessionToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
                     handleBalance(u)
                 }
                 "POST /api/economy/buy" -> {
                     val b = parseJson(body)
                     val u = b.optString("username", "").ifEmpty { b.optString("player", "") }.trim()
-                    verifyOptionalToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
+                    requireSessionToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
                     handleBuy(b)
                 }
                 "POST /api/economy/sell" -> {
                     val b = parseJson(body)
                     val u = b.optString("username", "").ifEmpty { b.optString("player", "") }.trim()
-                    verifyOptionalToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
+                    requireSessionToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
                     handleSell(b)
                 }
                 "POST /api/economy/sell-hand" -> {
                     val b = parseJson(body)
                     val u = b.optString("username", "").ifEmpty { b.optString("player", "") }.trim()
-                    verifyOptionalToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
+                    requireSessionToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
                     handleSellHand(b)
                 }
                 "POST /api/economy/pay" -> {
                     val b = parseJson(body)
                     val from = b.optString("from", "").ifEmpty { b.optString("sender", "") }.ifEmpty { b.optString("player", "") }.trim()
-                    verifyOptionalToken(from, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
+                    requireSessionToken(from, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
                     handlePay(b)
                 }
                 "GET /api/economy/online" -> handleOnlinePlayers()
                 "POST /api/economy/trade/send" -> {
                     val b = parseJson(body)
                     val seller = b.optString("seller", "").trim()
-                    verifyOptionalToken(seller, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
+                    requireSessionToken(seller, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
                     handleTradeSend(b)
                 }
                 "GET /api/economy/trade/inbox" -> {
                     val u = queryParam(query, "username").ifEmpty { queryParam(query, "player") }.trim()
-                    verifyOptionalToken(u, extractDeviceHash(null, query), extractSessionToken(headers, null, query))?.let { return it }
+                    requireSessionToken(u, extractDeviceHash(null, query), extractSessionToken(headers, null, query))?.let { return it }
                     handleTradeInbox(u)
                 }
                 "POST /api/economy/trade/respond" -> {
                     val b = parseJson(body)
                     val u = b.optString("username", "").ifEmpty { b.optString("player", "") }.trim()
-                    verifyOptionalToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
+                    requireSessionToken(u, extractDeviceHash(b, query), extractSessionToken(headers, b, query))?.let { return it }
                     handleTradeRespond(b)
                 }
                 else -> null
@@ -474,38 +527,96 @@ class FreedomEconomyHub(
         val balAfterDeduct: Long
 
         synchronized(sharedLock) {
-            val catalog = readCatalogLocked()
-            val item = findCatalogItemLocked(catalog, itemId)
-                ?: return err("404 Not Found", "Item not found")
-            if (!item.optBoolean("enabled", true)) return bad("Item is currently disabled")
-            itemKey = item.optString("item_key", "").trim().lowercase()
-            if (!ITEM_KEY_REGEX.matches(itemKey)) return bad("Invalid catalog item_key")
-            itemName = item.optString("name", itemKey)
-            unitQty = item.optInt("qty", 1).coerceAtLeast(1)
-            unitPrice = item.optLong("price", -1L)
-            if (unitPrice <= 0L) return bad("This item is sell-only")
-            if (unitPrice > Long.MAX_VALUE / mult) return bad("Item price overflow")
-            totalQty = unitQty * mult
-            totalCost = unitPrice * mult
+            acquireFileLock("shop_balances.json").use {
+                val catalog = readCatalogLocked()
+                val item = findCatalogItemLocked(catalog, itemId)
+                    ?: return err("404 Not Found", "Item not found")
+                if (!item.optBoolean("enabled", true)) return bad("Item is currently disabled")
+                itemKey = item.optString("item_key", "").trim().lowercase()
+                if (!ITEM_KEY_REGEX.matches(itemKey)) return bad("Invalid catalog item_key")
+                itemName = item.optString("name", itemKey)
+                unitQty = item.optInt("qty", 1).coerceAtLeast(1)
+                unitPrice = item.optLong("price", -1L)
+                if (unitPrice <= 0L) return bad("This item is sell-only")
+                if (unitPrice > Long.MAX_VALUE / mult) return bad("Item price overflow")
+                totalQty = unitQty * mult
+                totalCost = unitPrice * mult
 
-            val balances = readBalancesLocked()
-            val cur = balances.optLong(userKey, 0L)
-            if (cur < totalCost) return bad("Insufficient balance (have $cur, need $totalCost)")
-            balAfterDeduct = cur - totalCost
-            balances.put(userKey, balAfterDeduct)
-            saveBalancesLocked(balances)
+                // Re-read balances inside the file lock so another process never loses updates.
+                val balances = readBalancesLocked()
+                val cur = balances.optLong(userKey, 0L)
+                if (cur < totalCost) return bad("Insufficient balance (have $cur, need $totalCost)")
+                balAfterDeduct = cur - totalCost
+                balances.put(userKey, balAfterDeduct)
+                saveBalancesLocked(balances)
+            }
         }
 
-        val (delivered, giveErr) = giveInChunks(username, itemKey, totalQty)
+        val give = giveInChunks(username, itemKey, totalQty)
+        val delivered = give.delivered
+        val giveErr = give.error
         if (delivered < totalQty) {
+            if (give.pending) {
+                // Ambiguous delivery (timeout / unconfirmed). Never auto-refund: the items
+                // may have been given. Keep the coins deducted and quarantine for review.
+                var pendingBal = balAfterDeduct
+                synchronized(sharedLock) {
+                    acquireFileLock("shop_balances.json").use {
+                        pendingBal = readBalancesLocked().optLong(userKey, balAfterDeduct)
+                    }
+                    appendAuditLocked(
+                        JSONObject()
+                            .put("ts", System.currentTimeMillis() / 1000L)
+                            .put("action", "buy_pending")
+                            .put("player", username)
+                            .put("item_id", itemId)
+                            .put("item_key", itemKey)
+                            .put("qty_requested", totalQty)
+                            .put("qty_delivered", delivered)
+                            .put("cost", totalCost)
+                            .put("balance_after", pendingBal)
+                            .put("error", giveErr)
+                    )
+                    appendPendingLocked(
+                        JSONObject()
+                            .put("ts", System.currentTimeMillis() / 1000L)
+                            .put("type", "buy_pending")
+                            .put("player", username)
+                            .put("item_id", itemId)
+                            .put("item_key", itemKey)
+                            .put("qty_requested", totalQty)
+                            .put("qty_delivered", delivered)
+                            .put("cost", totalCost)
+                            .put("balance_after", pendingBal)
+                            .put("error", giveErr)
+                    )
+                }
+                return HttpResult(
+                    "202 Accepted",
+                    JSONObject()
+                        .put("ok", false)
+                        .put("pending", true)
+                        .put("username", username)
+                        .put("item_id", itemId)
+                        .put("item_key", itemKey)
+                        .put("qty_requested", totalQty)
+                        .put("qty_delivered", delivered)
+                        .put("cost", totalCost)
+                        .put("balance", pendingBal)
+                        .put("error", "Delivery unconfirmed (${giveErr.ifBlank { "timeout" }}); coins held pending verification")
+                        .toString()
+                )
+            }
             val undelivered = totalQty - delivered
             val refund = if (delivered == 0) totalCost else ((totalCost.toDouble() * undelivered) / totalQty).roundToLong()
-            val finalBal: Long
+            var finalBal = balAfterDeduct
             synchronized(sharedLock) {
-                val balances = readBalancesLocked()
-                finalBal = balances.optLong(userKey, 0L) + refund
-                balances.put(userKey, finalBal)
-                saveBalancesLocked(balances)
+                acquireFileLock("shop_balances.json").use {
+                    val balances = readBalancesLocked()
+                    finalBal = balances.optLong(userKey, 0L) + refund
+                    balances.put(userKey, finalBal)
+                    saveBalancesLocked(balances)
+                }
                 appendAuditLocked(
                     JSONObject()
                         .put("ts", System.currentTimeMillis() / 1000L)
@@ -587,7 +698,9 @@ class FreedomEconomyHub(
         val (taken, takeErr) = takeInChunks(username, itemKey, totalItems)
         if (taken < totalItems) {
             if (taken > 0) {
-                val (returned, retErr) = giveInChunks(username, itemKey, taken)
+                val giveBack = giveInChunks(username, itemKey, taken)
+                val returned = giveBack.delivered
+                val retErr = giveBack.error
                 if (returned < taken) {
                     Log.e("FreedomEconomy", "Sell rollback incomplete for $username ($itemKey): returned=$returned/$taken err=$retErr")
                     synchronized(sharedLock) {
@@ -609,13 +722,15 @@ class FreedomEconomyHub(
         }
 
         val userKey = username.lowercase()
-        val newBal: Long
+        var newBal: Long = 0L
         synchronized(sharedLock) {
-            val balances = readBalancesLocked()
-            val curBal = balances.optLong(userKey, 0L)
-            newBal = if (curBal > Long.MAX_VALUE - payout) Long.MAX_VALUE else curBal + payout
-            balances.put(userKey, newBal)
-            saveBalancesLocked(balances)
+            acquireFileLock("shop_balances.json").use {
+                val balances = readBalancesLocked()
+                val curBal = balances.optLong(userKey, 0L)
+                newBal = if (curBal > Long.MAX_VALUE - payout) Long.MAX_VALUE else curBal + payout
+                balances.put(userKey, newBal)
+                saveBalancesLocked(balances)
+            }
             appendAuditLocked(
                 JSONObject()
                     .put("ts", System.currentTimeMillis() / 1000L)
@@ -658,7 +773,8 @@ class FreedomEconomyHub(
 
         val itemId: Int
         val itemName: String
-        val unitSell: Double
+        val sellPrice: Long
+        val packQty: Int
         synchronized(sharedLock) {
             val catalog = readCatalogLocked()
             var found: JSONObject? = null
@@ -673,12 +789,13 @@ class FreedomEconomyHub(
             if (found == null) return bad("'$itemKey' is not sellable in the shop")
             itemId = found.optInt("id", 0)
             itemName = found.optString("name", itemKey)
-            val packQty = found.optInt("qty", 1).coerceAtLeast(1)
-            unitSell = found.optLong("sell_price", 0L).toDouble() / packQty.toDouble()
-            if (unitSell <= 0.0) return bad("This item cannot be sold")
+            packQty = found.optInt("qty", 1).coerceAtLeast(1)
+            sellPrice = found.optLong("sell_price", 0L)
+            if (sellPrice <= 0L) return bad("This item cannot be sold")
         }
 
-        val minPayout = kotlin.math.floor(unitSell * qty).toLong()
+        // Floor payout: never round up fractional coins (prevents coin minting).
+        val minPayout = computeSellHandPayout(sellPrice, packQty, qty)
         if (minPayout <= 0L) {
             return bad("Quantity too small to sell for 1 coin (sell more at once)")
         }
@@ -687,20 +804,22 @@ class FreedomEconomyHub(
         if (taken <= 0) {
             return bad(takeErr.ifBlank { "Hold a sellable item in your main hand" })
         }
-        val payout = kotlin.math.floor(unitSell * taken).toLong()
+        val payout = computeSellHandPayout(sellPrice, packQty, taken)
         if (payout <= 0L) {
             // Return items if partial take cannot yield even 1 coin.
             giveInChunks(username, itemKey, taken)
             return bad("Quantity too small to sell for 1 coin (sell more at once)")
         }
         val userKey = username.lowercase()
-        val newBal: Long
+        var newBal: Long = 0L
         synchronized(sharedLock) {
-            val balances = readBalancesLocked()
-            val curBal = balances.optLong(userKey, 0L)
-            newBal = if (curBal > Long.MAX_VALUE - payout) Long.MAX_VALUE else curBal + payout
-            balances.put(userKey, newBal)
-            saveBalancesLocked(balances)
+            acquireFileLock("shop_balances.json").use {
+                val balances = readBalancesLocked()
+                val curBal = balances.optLong(userKey, 0L)
+                newBal = if (curBal > Long.MAX_VALUE - payout) Long.MAX_VALUE else curBal + payout
+                balances.put(userKey, newBal)
+                saveBalancesLocked(balances)
+            }
             appendAuditLocked(
                 JSONObject()
                     .put("ts", System.currentTimeMillis() / 1000L)
@@ -744,20 +863,22 @@ class FreedomEconomyHub(
 
         val fromKey = from.lowercase()
         val toKey = to.lowercase()
-        val fromAfter: Long
-        val toAfter: Long
+        var fromAfter: Long = 0L
+        var toAfter: Long = 0L
         val nowSec = System.currentTimeMillis() / 1000L
 
         synchronized(sharedLock) {
-            val balances = readBalancesLocked()
-            val fromBal = balances.optLong(fromKey, 0L)
-            if (fromBal < amount) return bad("Insufficient balance (have $fromBal, need $amount)")
-            val toBal = balances.optLong(toKey, 0L)
-            if (toBal > Long.MAX_VALUE - amount) return bad("Recipient balance limit exceeded")
-            fromAfter = fromBal - amount
-            toAfter = toBal + amount
-            balances.put(fromKey, fromAfter).put(toKey, toAfter)
-            saveBalancesLocked(balances)
+            acquireFileLock("shop_balances.json").use {
+                val balances = readBalancesLocked()
+                val fromBal = balances.optLong(fromKey, 0L)
+                if (fromBal < amount) return bad("Insufficient balance (have $fromBal, need $amount)")
+                val toBal = balances.optLong(toKey, 0L)
+                if (toBal > Long.MAX_VALUE - amount) return bad("Recipient balance limit exceeded")
+                fromAfter = fromBal - amount
+                toAfter = toBal + amount
+                balances.put(fromKey, fromAfter).put(toKey, toAfter)
+                saveBalancesLocked(balances)
+            }
             appendAuditLocked(
                 JSONObject()
                     .put("ts", nowSec)
@@ -1102,19 +1223,21 @@ class FreedomEconomyHub(
             var coinsMoved = false
             var coinFailReason = "Buyer balance dropped below $price before swap"
             synchronized(sharedLock) {
-                val balances = readBalancesLocked()
-                val curBuyer = balances.optLong(buyerKey, 0L)
-                val curSeller = balances.optLong(sellerKey, 0L)
-                when {
-                    curBuyer < price -> coinsMoved = false
-                    curSeller > Long.MAX_VALUE - price -> {
-                        coinsMoved = false
-                        coinFailReason = "Seller balance limit exceeded"
-                    }
-                    else -> {
-                        balances.put(buyerKey, curBuyer - price).put(sellerKey, curSeller + price)
-                        saveBalancesLocked(balances)
-                        coinsMoved = true
+                acquireFileLock("shop_balances.json").use {
+                    val balances = readBalancesLocked()
+                    val curBuyer = balances.optLong(buyerKey, 0L)
+                    val curSeller = balances.optLong(sellerKey, 0L)
+                    when {
+                        curBuyer < price -> coinsMoved = false
+                        curSeller > Long.MAX_VALUE - price -> {
+                            coinsMoved = false
+                            coinFailReason = "Seller balance limit exceeded"
+                        }
+                        else -> {
+                            balances.put(buyerKey, curBuyer - price).put(sellerKey, curSeller + price)
+                            saveBalancesLocked(balances)
+                            coinsMoved = true
+                        }
                     }
                 }
             }
@@ -1127,18 +1250,24 @@ class FreedomEconomyHub(
             // Step 3: give every item to buyer; roll back coins + items on ANY failure.
             val givenToBuyer = mutableListOf<TradeItem>()
             for (it in items) {
-                val (delivered, giveErr) = giveInChunks(buyer, it.itemKey, it.qty)
+                val giveBuyer = giveInChunks(buyer, it.itemKey, it.qty)
+                val delivered = giveBuyer.delivered
+                val giveErr = giveBuyer.error
                 if (delivered < it.qty) {
                     if (delivered > 0) givenToBuyer.add(it.copy(qty = delivered))
                     // Roll back coins.
                     synchronized(sharedLock) {
-                        val balances = readBalancesLocked()
-                        val curBuyer = balances.optLong(buyerKey, 0L)
-                        val refundedBuyer = if (curBuyer > Long.MAX_VALUE - price) Long.MAX_VALUE else curBuyer + price
-                        val revertedSeller = maxOf(0L, balances.optLong(sellerKey, 0L) - price)
-                        balances.put(buyerKey, refundedBuyer)
-                        balances.put(sellerKey, revertedSeller)
-                        saveBalancesLocked(balances)
+                        var refundedBuyer = 0L
+                        var revertedSeller = 0L
+                        acquireFileLock("shop_balances.json").use {
+                            val balances = readBalancesLocked()
+                            val curBuyer = balances.optLong(buyerKey, 0L)
+                            refundedBuyer = if (curBuyer > Long.MAX_VALUE - price) Long.MAX_VALUE else curBuyer + price
+                            revertedSeller = maxOf(0L, balances.optLong(sellerKey, 0L) - price)
+                            balances.put(buyerKey, refundedBuyer)
+                            balances.put(sellerKey, revertedSeller)
+                            saveBalancesLocked(balances)
+                        }
                         appendAuditLocked(
                             JSONObject()
                                 .put("ts", System.currentTimeMillis() / 1000L)
@@ -1203,7 +1332,9 @@ class FreedomEconomyHub(
 
     private fun rollbackGiveToSeller(tradeId: String, seller: String, items: List<TradeItem>, stage: String) {
         for (back in items) {
-            val (returned, retErr) = giveInChunks(seller, back.itemKey, back.qty)
+            val giveBack = giveInChunks(seller, back.itemKey, back.qty)
+            val returned = giveBack.delivered
+            val retErr = giveBack.error
             if (returned < back.qty) {
                 Log.e("FreedomEconomy", "Trade rollback give failed ($stage) trade=$tradeId seller=$seller ${back.itemKey} $returned/${back.qty}: $retErr")
                 synchronized(sharedLock) {
@@ -1285,6 +1416,20 @@ class FreedomEconomyHub(
         const val STATUS_DECLINED = "DECLINED"
         const val STATUS_EXPIRED = "EXPIRED"
         const val STATUS_FAILED = "FAILED"
+
+        /** Routes that must present a valid session token (catalog and online stay public). */
+        fun isEconomyAuthRequired(method: String, path: String): Boolean {
+            val clean = path.trimEnd('/')
+            if (clean == "/api/economy/catalog" || clean == "/api/economy/online") return false
+            return clean.startsWith("/api/economy/")
+        }
+
+        /** Floor payout for sell-hand: fractional unit prices never round up. */
+        fun computeSellHandPayout(sellPrice: Long, packQty: Int, qty: Int): Long {
+            if (sellPrice <= 0L || packQty <= 0 || qty <= 0) return 0L
+            val unitSell = sellPrice.toDouble() / packQty.toDouble()
+            return kotlin.math.floor(unitSell * qty).toLong()
+        }
 
         private data class SeedItem(
             val itemKey: String,
