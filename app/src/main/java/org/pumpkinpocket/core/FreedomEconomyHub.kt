@@ -678,11 +678,21 @@ class FreedomEconomyHub(
             if (unitSell <= 0.0) return bad("This item cannot be sold")
         }
 
+        val minPayout = kotlin.math.floor(unitSell * qty).toLong()
+        if (minPayout <= 0L) {
+            return bad("Quantity too small to sell for 1 coin (sell more at once)")
+        }
+
         val (taken, takeErr) = takeInChunks(username, itemKey, qty)
         if (taken <= 0) {
             return bad(takeErr.ifBlank { "Hold a sellable item in your main hand" })
         }
-        val payout = (unitSell * taken).roundToLong().coerceAtLeast(1L)
+        val payout = kotlin.math.floor(unitSell * taken).toLong()
+        if (payout <= 0L) {
+            // Return items if partial take cannot yield even 1 coin.
+            giveInChunks(username, itemKey, taken)
+            return bad("Quantity too small to sell for 1 coin (sell more at once)")
+        }
         val userKey = username.lowercase()
         val newBal: Long
         synchronized(sharedLock) {

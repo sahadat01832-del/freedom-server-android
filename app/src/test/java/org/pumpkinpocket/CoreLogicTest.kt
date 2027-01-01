@@ -141,4 +141,14 @@ class CoreLogicTest {
         limiter.recordSuccess(keys)
         assertEquals(0L, limiter.lockRemainingMs(keys, nowMs = 200))
     }
+
+    @Test
+    fun pocketCommandSuccessRequiresOkResult() {
+        assertTrue(org.pumpkinpocket.core.isPocketCommandResultOk("Ok(1)"))
+        assertTrue(org.pumpkinpocket.core.isPocketCommandResultOk(" Ok(0) "))
+        assertFalse(org.pumpkinpocket.core.isPocketCommandResultOk("()"))
+        assertFalse(org.pumpkinpocket.core.isPocketCommandResultOk("Err(UnknownItem)"))
+        assertFalse(org.pumpkinpocket.core.isPocketCommandResultOk(""))
+        assertFalse(org.pumpkinpocket.core.isPocketCommandResultOk(null))
+    }
 }

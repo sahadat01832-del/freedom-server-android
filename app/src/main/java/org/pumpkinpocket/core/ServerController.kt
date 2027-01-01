@@ -44,6 +44,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * Agent Studio (pure-Rust Rhai features), World Pre-Generator, Hybrid Auto-Scale,
  * Auto-Sleep (releases WakeLock!), Crash Auto-Restart, Backups, and Magisk boost.
  */
+/** Accepts strictly `Ok(n)` results from Pumpkin `pocket:cmd`; rejects legacy `()`, `Err(...)`, blank, or null. */
+internal fun isPocketCommandResultOk(result: String?): Boolean {
+    val trimmed = result?.trim() ?: return false
+    return trimmed.startsWith("Ok(")
+}
+
 object ServerController {
     private const val MAX_LOG_LINES = 500
     val HOT_SWAP_DIR = File("/data/local/tmp/pumpkin")
@@ -1461,6 +1467,8 @@ object ServerController {
     }
 
     // --- Shop GIFT: give a catalog item to an online player, verified via MSMP ---
+    internal fun isPocketCommandSuccess(result: String?): Boolean = isPocketCommandResultOk(result)
+
     fun shopGiftItems(player: String, itemKey: String, qty: Int): JSONObject {
         val s = _uiState.value.settings
         val detail = MsmpClient.fetchPlayersDetail(s.managementPort, s.managementSecret)
@@ -1470,7 +1478,7 @@ object ServerController {
         val result = MsmpClient.runPocketCommand(s.managementPort, s.managementSecret, "give ${target.name} minecraft:$itemKey $qty")
             ?: return JSONObject().put("ok", false).put("error", "Give command failed (no response from server)")
         val trimmed = result.trim()
-        return if (trimmed.startsWith("Ok(")) {
+        return if (isPocketCommandSuccess(trimmed)) {
             JSONObject().put("ok", true).put("player", target.name).put("item_key", itemKey).put("qty", qty)
                 .put("message", "Gifted ${qty}x $itemKey to ${target.name}")
         } else {
@@ -1498,7 +1506,7 @@ object ServerController {
         // Honest result: callers (shop relay) must never see success for a dropped command.
         val s = _uiState.value.settings
         val result = MsmpClient.runPocketCommand(s.managementPort, s.managementSecret, cmd)
-        val ok = result != null && result.trim().startsWith("Ok(")
+        val ok = isPocketCommandSuccess(result)
         appendLog(if (ok) "[Pocket] $result" else "[Pocket] Command failed: ${result ?: "management RPC unavailable"}")
         return ok
     }

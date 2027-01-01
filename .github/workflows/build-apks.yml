@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/native-dl
           mkdir -p /tmp/native-dl /tmp/native-old
-          gh release download native-v0.4.3 -R sahadat01832-del/freedom-pumpkin-server -D /tmp/native-dl
+          gh release download native-v0.4.4 -R sahadat01832-del/freedom-pumpkin-server -D /tmp/native-dl
           gh release download native-v0.4.0 -R sahadat01832-del/freedom-server-android -D /tmp/native-old
           for abi in arm64-v8a armeabi-v7a; do
             mkdir -p "app/src/main/jniLibs/$abi"
@@ -82,10 +82,10 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           find app/build/outputs/apk -name '*.apk' -print
-          cp app/build/outputs/apk/hubArm64/release/*.apk dist/FreedomServer-Hub-arm64-v0.4.3.apk
-          cp app/build/outputs/apk/nodeArm64/release/*.apk dist/FreedomServer-Node-arm64-v0.4.3.apk
-          cp app/build/outputs/apk/hubArmv7/release/*.apk dist/FreedomServer-Hub-armv7-v0.4.3.apk
-          cp app/build/outputs/apk/nodeArmv7/release/*.apk dist/FreedomServer-Node-armv7-v0.4.3.apk
+          cp app/build/outputs/apk/hubArm64/release/*.apk dist/FreedomServer-Hub-arm64-v0.4.4.apk
+          cp app/build/outputs/apk/nodeArm64/release/*.apk dist/FreedomServer-Node-arm64-v0.4.4.apk
+          cp app/build/outputs/apk/hubArmv7/release/*.apk dist/FreedomServer-Hub-armv7-v0.4.4.apk
+          cp app/build/outputs/apk/nodeArmv7/release/*.apk dist/FreedomServer-Node-armv7-v0.4.4.apk
           ls -lh dist
 
       - name: Upload APKs
