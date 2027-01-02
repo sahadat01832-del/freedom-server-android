@@ -470,6 +470,21 @@ object ServerController {
         tunnelWake.trySend(Unit)
     }
 
+    fun onNetworkChanged(context: Context, reason: String) {
+        val ip = detectLanIp()
+        if (ip != _uiState.value.lanIp) {
+            _uiState.update { it.copy(lanIp = ip) }
+        }
+        if (AppRole.isNode) {
+            ensureTunnelAgentRunning(context.applicationContext)
+            wakeTunnelAgent()
+        }
+        val s = _uiState.value.settings
+        if (s.tunnelProvider == "playit.gg") {
+            playit.onNetworkChanged(reason)
+        }
+    }
+
     private fun startTunnelAgent(context: Context) {
         if (!AppRole.isNode) return
         if (tunnelJob?.isActive == true) return

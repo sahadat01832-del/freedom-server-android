@@ -192,4 +192,71 @@ class CoreLogicTest {
         assertFalse(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(false, false, null, true).success)
         assertTrue(org.pumpkinpocket.core.MsmpClient.PocketCommandOutcome(false, false, null, true).ambiguous)
     }
+
+    @Test
+    fun playitHealthTrackerTriggersAfterFiveFailuresInWindowWithBackoff() {
+        val tracker = org.pumpkinpocket.core.PlayitHealthTracker(
+            failureThreshold = 5,
+            windowMs = 60_000L,
+            minCooldownMs = 30_000L,
+            maxCooldownMs = 300_000L,
+            networkDebounceMs = 10_000L
+        )
+        // Old failure outside 60s window must not count toward threshold.
+        assertFalse(tracker.onLogLine("ERROR dns error: old", 0L))
+        assertFalse(tracker.onLogLine("ERROR failed to lookup: No address associated with hostname", 70_000L))
+        assertFalse(tracker.onLogLine("INFO unrelated heartbeat line", 72_000L))
+        assertFalse(tracker.onLogLine("WARN failed to authenticate with control server", 75_000L))
+        assertFalse(tracker.onLogLine("WARN control session expired", 80_000L))
+        assertFalse(tracker.onLogLine("ERROR dns error: retrying", 85_000L))
+        assertTrue(tracker.onLogLine("ERROR dns error: still failing", 90_000L))
+
+        // Inside 30s cooldown: must not thrash-loop.
+        repeat(6) { idx ->
+            assertFalse(tracker.onLogLine("ERROR dns error: cooldown", 95_000L + idx * 1_000L))
+        }
+        // After 30s cooldown passes (t=120s), next 5 failures trigger Heal #2 (60s cooldown).
+        repeat(4) { idx ->
+            assertFalse(tracker.onLogLine("ERROR dns error: wave2", 121_000L + idx * 1_000L))
+        }
+        assertTrue(tracker.onLogLine("ERROR dns error: wave2 final", 125_000L))
+        // During 60s cooldown (up to 185s), must remain suppressed.
+        repeat(6) { idx ->
+            assertFalse(tracker.onLogLine("ERROR dns error: cooldown2", 160_000L + idx * 1_000L))
+        }
+
+        // Failure pattern takes precedence over healthy substring on the same line.
+        assertTrue(org.pumpkinpocket.core.PlayitHealthTracker.isFailureLine("playit connected: control session expired"))
+
+        // Healthy tunnel line resets streak and backoff immediately.
+        assertFalse(tracker.onLogLine("INFO playit connected; tunnels loaded", 166_000L))
+        repeat(4) { idx ->
+            assertFalse(tracker.onLogLine("ERROR dns error: wave3", 167_000L + idx * 1_000L))
+        }
+        assertTrue(tracker.onLogLine("ERROR dns error: wave3 final", 171_000L))
+    }
+
+    @Test
+    fun playitHealthTrackerDebouncesNetworkChangeAndResetsBackoff() {
+        val tracker = org.pumpkinpocket.core.PlayitHealthTracker(
+            failureThreshold = 5,
+            windowMs = 60_000L,
+            minCooldownMs = 30_000L,
+            maxCooldownMs = 300_000L,
+            networkDebounceMs = 10_000L
+        )
+        assertTrue(tracker.shouldHealOnNetworkChange(50_000L))
+        // Back-to-back flapping within 10s must be ignored.
+        assertFalse(tracker.shouldHealOnNetworkChange(55_000L))
+        assertTrue(tracker.shouldHealOnNetworkChange(60_000L))
+    }
+
+    @Test
+    fun configManagerDisablesBroadcastConsoleToOps() {
+        val toml = org.pumpkinpocket.core.ConfigManager.renderPumpkinToml(
+            org.pumpkinpocket.core.PumpkinSettings()
+        )
+        assertTrue(toml.contains("broadcast_console_to_ops = false"))
+        assertFalse(toml.contains("broadcast_console_to_ops = true"))
+    }
 }

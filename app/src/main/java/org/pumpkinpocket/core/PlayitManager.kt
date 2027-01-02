@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.BufferedWriter
 import java.io.File
 import java.io.OutputStreamWriter
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
@@ -42,7 +43,12 @@ class PlayitManager(
     private val claimGeneration = AtomicLong(0)
     private val supervisorGeneration = AtomicLong(0)
     private val nextReqId = AtomicLong(1)
+    private val isAutoHealRestart = AtomicBoolean(false)
+    private val pendingPublicIpRefresh = AtomicBoolean(false)
     private val startLock = Any()
+    private val healthTracker = PlayitHealthTracker()
+    @Volatile private var lastLogFileActivityMs: Long = 0L
+    @Volatile private var supervisorThread: Thread? = null
     @Volatile private var process: Process? = null
     @Volatile private var stdinWriter: BufferedWriter? = null
     @Volatile private var state = PlayitTelemetry()
@@ -56,6 +62,10 @@ class PlayitManager(
         synchronized(startLock) {
             if (active.getAndSet(true)) return
             gen = supervisorGeneration.incrementAndGet()
+            isAutoHealRestart.set(false)
+            pendingPublicIpRefresh.set(false)
+            lastLogFileActivityMs = 0L
+            healthTracker.resetAll()
             try { process?.destroyForcibly() } catch (_: Exception) {}
             process = null
             stdinWriter = null
@@ -76,11 +86,18 @@ class PlayitManager(
         val secretFile = File(appCtx.filesDir, "playit.toml")
         val logFile = File(appCtx.filesDir, "playit.log")
 
-        Thread({
+        val thread = Thread({
             var backoffMs = 2000L
             while (active.get() && supervisorGeneration.get() == gen) {
                 var proc: Process? = null
                 try {
+                    if (pendingPublicIpRefresh.getAndSet(false)) {
+                        Thread {
+                            val ip = fetchPublicIp()
+                            if (ip.isNotBlank()) updateState(state.copy(publicIp = ip))
+                        }.apply { isDaemon = true }.start()
+                    }
+                    val initialLogOffset = if (logFile.exists()) logFile.length() else 0L
                     updateState(state.copy(running = true, status = "Starting Playit agent..."))
                     proc = ProcessBuilder(
                         binary.absolutePath,
@@ -101,12 +118,14 @@ class PlayitManager(
                     }
 
                     val activeProc = proc
+                    startLogWatchThread(activeProc, logFile, initialLogOffset, gen)
                     Thread({
                         try {
                             activeProc.errorStream.bufferedReader().useLines { lines ->
                                 lines.forEach {
                                     if (supervisorGeneration.get() != gen) return@forEach
                                     appendLog(it)
+                                    handleWatchdogLine(it, fromLogFile = false, expectedProc = activeProc)
                                     if (it.contains("Waiting for frontend secret provisioning", ignoreCase = true)) {
                                         startClaimFlow()
                                     }
@@ -126,12 +145,12 @@ class PlayitManager(
                     proc.inputStream.bufferedReader().useLines { lines ->
                         lines.forEach { line ->
                             if (supervisorGeneration.get() != gen) return@forEach
-                            handleIpcLine(line, javaPort, bedrockPort)
+                            handleIpcLine(line, javaPort, bedrockPort, activeProc)
                         }
                     }
-                    proc.waitFor()
+                    try { proc.waitFor() } catch (_: InterruptedException) {}
                 } catch (e: Exception) {
-                    if (supervisorGeneration.get() == gen) {
+                    if (supervisorGeneration.get() == gen && !isAutoHealRestart.get()) {
                         appendLog("Playit error: ${e.message}")
                         updateState(state.copy(status = "Error: ${e.message}"))
                     }
@@ -146,23 +165,167 @@ class PlayitManager(
                 }
 
                 if (active.get() && supervisorGeneration.get() == gen) {
-                    updateState(state.copy(running = false, status = "Reconnecting in ${backoffMs / 1000}s..."))
-                    try { Thread.sleep(backoffMs) } catch (_: InterruptedException) {}
-                    backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+                    val autoHeal = isAutoHealRestart.getAndSet(false)
+                    val waitMs = if (autoHeal) {
+                        backoffMs = 2000L
+                        AUTO_HEAL_RESTART_DELAY_MS
+                    } else {
+                        backoffMs
+                    }
+                    val statusMsg = if (autoHeal) {
+                        "Restarting Playit with fresh DNS..."
+                    } else {
+                        "Reconnecting in ${waitMs / 1000}s..."
+                    }
+                    updateState(state.copy(running = false, status = statusMsg))
+                    try { Thread.sleep(waitMs) } catch (_: InterruptedException) {}
+                    if (!autoHeal) {
+                        backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+                    }
                 }
             }
             if (supervisorGeneration.get() == gen) {
                 updateState(state.copy(running = false, status = "Stopped"))
             }
-        }, "Playit-Supervisor").apply { isDaemon = true }.start()
+        }, "Playit-Supervisor").apply { isDaemon = true }
+        synchronized(startLock) {
+            if (supervisorGeneration.get() == gen && active.get()) {
+                supervisorThread = thread
+                thread.start()
+            }
+        }
+    }
+
+    /**
+     * Called when the device's active network or IP changes (e.g. Wi-Fi DHCP .90 -> .91).
+     * Restarts `libplayit.so` with a fresh process and DNS resolver if active, respecting debounce.
+     */
+    fun onNetworkChanged(reason: String) {
+        if (!active.get()) return
+        val nowMs = System.currentTimeMillis()
+        if (!healthTracker.shouldHealOnNetworkChange(nowMs)) return
+        restartCurrentProcess(reason = reason, isNetworkChange = true)
+    }
+
+    private fun startLogWatchThread(
+        activeProc: Process,
+        logFile: File,
+        initialOffset: Long,
+        gen: Long
+    ) {
+        Thread({
+            var offset = initialOffset.coerceAtLeast(0L)
+            while (active.get() && supervisorGeneration.get() == gen && process === activeProc) {
+                try {
+                    Thread.sleep(LOG_POLL_INTERVAL_MS)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+                if (!active.get() || supervisorGeneration.get() != gen || process !== activeProc) {
+                    return@Thread
+                }
+                try {
+                    if (!logFile.exists()) continue
+                    val len = logFile.length()
+                    if (len < offset) {
+                        // Log file truncated or rotated.
+                        offset = 0L
+                    }
+                    if (len <= offset) continue
+
+                    var readStart = offset
+                    var skipPartialFirstLine = false
+                    if (len - readStart > MAX_LOG_CHUNK_BYTES) {
+                        readStart = len - MAX_LOG_CHUNK_BYTES
+                        skipPartialFirstLine = true
+                    }
+                    val toRead = (len - readStart).toInt()
+                    if (toRead <= 0) continue
+
+                    val buf = ByteArray(toRead)
+                    RandomAccessFile(logFile, "r").use { raf ->
+                        raf.seek(readStart)
+                        raf.readFully(buf)
+                    }
+                    val lastNewline = buf.lastIndexOf('\n'.code.toByte())
+                    if (lastNewline < 0) {
+                        // If a single line exceeds MAX_LOG_CHUNK_BYTES, advance past it so we never spin.
+                        if (toRead >= MAX_LOG_CHUNK_BYTES) offset = len
+                        continue
+                    }
+                    val text = String(buf, 0, lastNewline + 1, Charsets.UTF_8)
+                    offset = readStart + lastNewline + 1
+
+                    val lines = text.lineSequence().let { seq ->
+                        if (skipPartialFirstLine) seq.drop(1) else seq
+                    }
+                    for (line in lines) {
+                        if (!active.get() || supervisorGeneration.get() != gen || process !== activeProc) {
+                            return@Thread
+                        }
+                        if (line.isBlank()) continue
+                        handleWatchdogLine(line, fromLogFile = true, expectedProc = activeProc)
+                    }
+                } catch (_: Exception) {}
+            }
+        }, "Playit-LogWatch").apply { isDaemon = true }.start()
+    }
+
+    private fun handleWatchdogLine(line: String, fromLogFile: Boolean, expectedProc: Process?) {
+        val nowMs = System.currentTimeMillis()
+        if (fromLogFile) {
+            lastLogFileActivityMs = nowMs
+        } else if (nowMs - lastLogFileActivityMs <= LOG_FILE_ACTIVE_GRACE_MS) {
+            // Avoid double-counting errors already emitted to playit.log.
+            return
+        }
+        val triggered = healthTracker.onLogLine(line, nowMs)
+        if (triggered && (expectedProc == null || process === expectedProc)) {
+            val matched = PlayitHealthTracker.matchFailureReason(line) ?: "repeated DNS/control failure"
+            restartCurrentProcess(reason = matched, isNetworkChange = false)
+        }
+    }
+
+    private fun restartCurrentProcess(reason: String, isNetworkChange: Boolean) {
+        val targetProc: Process?
+        val writerToClose: BufferedWriter?
+        val wakeSupervisor: Thread?
+        synchronized(startLock) {
+            if (!active.get()) return
+            isAutoHealRestart.set(true)
+            if (isNetworkChange) {
+                pendingPublicIpRefresh.set(true)
+            }
+            targetProc = process
+            writerToClose = stdinWriter
+            wakeSupervisor = supervisorThread
+            if (targetProc != null) {
+                process = null
+                stdinWriter = null
+            }
+        }
+        val shortReason = reason.take(80)
+        appendLog("Auto-heal restarting libplayit.so ($shortReason)...")
+        updateState(state.copy(status = "Auto-healing Playit ($shortReason)..."))
+        try { writerToClose?.close() } catch (_: Exception) {}
+        try { targetProc?.destroy() } catch (_: Exception) {}
+        try { targetProc?.destroyForcibly() } catch (_: Exception) {}
+        if (targetProc == null) {
+            try { wakeSupervisor?.interrupt() } catch (_: Exception) {}
+        }
     }
 
     fun stop() {
+        val supThread: Thread?
         synchronized(startLock) {
             active.set(false)
+            isAutoHealRestart.set(false)
+            pendingPublicIpRefresh.set(false)
             supervisorGeneration.incrementAndGet()
             claimGeneration.incrementAndGet()
             claimActive.set(false)
+            supThread = supervisorThread
+            supervisorThread = null
             try {
                 sendIpc("""{"type":"stop"}""")
                 stdinWriter?.close()
@@ -172,6 +335,7 @@ class PlayitManager(
             process = null
             stdinWriter = null
         }
+        try { supThread?.interrupt() } catch (_: Exception) {}
         updateState(state.copy(running = false, status = "Stopped"))
     }
 
@@ -330,7 +494,7 @@ class PlayitManager(
         } catch (_: Exception) {}
     }
 
-    private fun handleIpcLine(line: String, javaPort: Int, bedrockPort: Int) {
+    private fun handleIpcLine(line: String, javaPort: Int, bedrockPort: Int, activeProc: Process? = null) {
         val trimmed = line.trim()
         if (!trimmed.startsWith("{")) return
         try {
@@ -346,6 +510,7 @@ class PlayitManager(
                             val msg = ev.optJSONObject("data")?.optString("message", "").orEmpty()
                             if (msg.isNotBlank()) {
                                 appendLog(msg)
+                                handleWatchdogLine(msg, fromLogFile = false, expectedProc = activeProc)
                                 if (msg.contains("Waiting for frontend secret provisioning", ignoreCase = true)) {
                                     startClaimFlow()
                                 }
@@ -392,6 +557,7 @@ class PlayitManager(
                         val msg = log?.optString("message", "").orEmpty()
                         if (msg.isNotBlank()) {
                             appendLog(msg)
+                            handleWatchdogLine(msg, fromLogFile = false, expectedProc = activeProc)
                             if (msg.contains("Waiting for frontend secret provisioning", ignoreCase = true)) {
                                 startClaimFlow()
                             }
@@ -471,6 +637,9 @@ class PlayitManager(
                     }
                 }
                 val count = tunnels?.length() ?: 0
+                if (count > 0) {
+                    healthTracker.recordHealthy(System.currentTimeMillis())
+                }
                 val statusMsg = when {
                     count >= 2 -> "Dual tunnels live (Java + Bedrock)"
                     count == 1 -> "1 tunnel live — add 2nd tunnel in playit.gg"
@@ -519,5 +688,12 @@ class PlayitManager(
     private fun updateState(next: PlayitTelemetry) {
         state = next
         onUpdate(next)
+    }
+
+    companion object {
+        private const val LOG_POLL_INTERVAL_MS = 3_000L
+        private const val LOG_FILE_ACTIVE_GRACE_MS = 15_000L
+        private const val MAX_LOG_CHUNK_BYTES = 64 * 1024
+        private const val AUTO_HEAL_RESTART_DELAY_MS = 1_000L
     }
 }

@@ -138,7 +138,7 @@ stun_servers = [$stunList]
 use_console = true
 use_tty = false
 log_console = true
-broadcast_console_to_ops = true
+broadcast_console_to_ops = false
 default_op_level = 0
 
 [player_data]

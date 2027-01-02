@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -16,6 +17,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import java.net.Inet4Address
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +44,7 @@ class ServerForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var lastNetworkKey: String = ""
     private var monitorJob: Job? = null
     private var lastNotificationText: String = ""
     private var lastNotificationAtMs: Long = 0L
@@ -51,9 +54,7 @@ class ServerForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        if (AppRole.isNode) {
-            registerNetworkCallback()
-        }
+        registerNetworkCallback()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -253,6 +254,47 @@ class ServerForegroundService : Service() {
         wifiLock = null
     }
 
+    private fun buildNetworkSignature(network: Network, lp: LinkProperties?): String {
+        if (lp == null) return ""
+        val addrs = lp.linkAddresses.map { it.address }
+            .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+        val v4 = addrs.filterIsInstance<Inet4Address>()
+            .mapNotNull { it.hostAddress?.takeIf(String::isNotEmpty) }
+            .sorted()
+        val ipPart = if (v4.isNotEmpty()) {
+            v4.joinToString(",")
+        } else {
+            addrs.mapNotNull { it.hostAddress?.takeIf(String::isNotEmpty) }
+                .sorted()
+                .joinToString(",")
+        }
+        if (ipPart.isEmpty()) return ""
+        val dnsPart = lp.dnsServers
+            .mapNotNull { it.hostAddress?.takeIf(String::isNotEmpty) }
+            .sorted()
+            .joinToString(",")
+        return "$network|ip=$ipPart|dns=$dnsPart"
+    }
+
+    private fun handleNetworkUpdate(cm: ConnectivityManager, network: Network, lp: LinkProperties?) {
+        val activeNet = cm.activeNetwork
+        if (activeNet != null && activeNet != network) return
+        val caps = cm.getNetworkCapabilities(network) ?: return
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
+        val sig = buildNetworkSignature(network, lp ?: cm.getLinkProperties(network))
+        if (sig.isEmpty()) return
+        val prev = lastNetworkKey
+        if (prev.isEmpty()) {
+            lastNetworkKey = sig
+            return
+        }
+        if (sig != prev) {
+            lastNetworkKey = sig
+            val ipSummary = sig.substringAfter("ip=", "").substringBefore("|")
+            ServerController.onNetworkChanged(applicationContext, "network change -> $ipSummary")
+        }
+    }
+
     private fun registerNetworkCallback() {
         if (networkCallback != null) return
         try {
@@ -262,11 +304,17 @@ class ServerForegroundService : Service() {
                 .build()
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    ServerController.ensureTunnelAgentRunning(applicationContext)
-                    ServerController.wakeTunnelAgent()
+                    if (AppRole.isNode) {
+                        ServerController.ensureTunnelAgentRunning(applicationContext)
+                        ServerController.wakeTunnelAgent()
+                    }
+                    handleNetworkUpdate(cm, network, null)
+                }
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                    handleNetworkUpdate(cm, network, linkProperties)
                 }
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    if (AppRole.isNode && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
                         ServerController.wakeTunnelAgent()
                     }
                 }
