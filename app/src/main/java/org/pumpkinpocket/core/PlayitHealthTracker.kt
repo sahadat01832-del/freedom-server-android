@@ -21,8 +21,11 @@ internal class PlayitHealthTracker(
     fun onLogLine(line: String, nowMs: Long): Boolean {
         if (isFailureLine(line)) {
             pruneOld(nowMs)
+            if (nowMs < nextLogHealAtMs) {
+                return false
+            }
             failureTimestamps.addLast(nowMs)
-            if (failureTimestamps.size >= failureThreshold && nowMs >= nextLogHealAtMs) {
+            if (failureTimestamps.size >= failureThreshold) {
                 val cooldown = currentCooldownMs()
                 nextLogHealAtMs = nowMs + cooldown
                 lastHealAtMs = nowMs
